@@ -32,4 +32,21 @@ contextBridge.exposeInMainWorld('englishmate', {
     /** 本机是否有可用的英文语音 */
     available: () => ipcRenderer.invoke('englishmate:tts-voices'),
   },
+
+  /**
+   * 看剧学习：本地视频/字幕白名单。
+   *
+   * 渲染进程拿不到 fs，选文件必须走系统对话框（主进程弹），拿回的 `<video src>`
+   * 是同源 app:// 地址（`__media__/<token>`），由主进程按 Range 流式回传。
+   */
+  media: {
+    /** 弹出视频选择框；返回 { path, name, url } 或 null（用户取消） */
+    pickVideo: () => ipcRenderer.invoke('englishmate:media-pick-video'),
+    /** 弹出字幕选择框；返回 { path, name } 或 null */
+    pickSubtitle: () => ipcRenderer.invoke('englishmate:media-pick-subtitle'),
+    /** 读取字幕文本（在主进程解码编码）；返回 { ok, content } 或 { ok:false, error } */
+    readSubtitle: (filePath) => ipcRenderer.invoke('englishmate:media-read-subtitle', filePath),
+    /** 把上次保存的绝对路径重新登记成播放地址（应用重启后使用）；返回 { ok, url } */
+    register: (filePath) => ipcRenderer.invoke('englishmate:media-register', filePath),
+  },
 });

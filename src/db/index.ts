@@ -6,6 +6,7 @@
  */
 import Dexie, { type Table } from 'dexie';
 import type {
+  MediaItem,
   PracticeSession,
   Settings,
   ShortcutMap,
@@ -58,6 +59,7 @@ export class EnglishMateDB extends Dexie {
   achievements!: Table<UnlockedAchievement, string>;
   customBanks!: Table<CustomBank, string>;
   customArticles!: Table<CustomArticle, string>;
+  mediaItems!: Table<MediaItem, string>;
   meta!: Table<MetaRow, string>;
 
   constructor() {
@@ -82,6 +84,14 @@ export class EnglishMateDB extends Dexie {
      */
     this.version(2).stores({
       customArticles: 'id, createdAt',
+    });
+
+    /**
+     * v3：新增看剧学习表（本地视频路径引用 + 解析后的字幕）。
+     * 同样只声明新增的表，旧表自动继承。
+     */
+    this.version(3).stores({
+      mediaItems: 'id, createdAt',
     });
   }
 }
@@ -137,13 +147,22 @@ export async function clearAllData(): Promise<void> {
    */
   await db.transaction(
     'rw',
-    [db.userWords, db.sessions, db.achievements, db.customBanks, db.customArticles, db.meta],
+    [
+      db.userWords,
+      db.sessions,
+      db.achievements,
+      db.customBanks,
+      db.customArticles,
+      db.mediaItems,
+      db.meta,
+    ],
     async () => {
       await db.userWords.clear();
       await db.sessions.clear();
       await db.achievements.clear();
       await db.customBanks.clear();
       await db.customArticles.clear();
+      await db.mediaItems.clear();
       await db.meta.clear();
     },
   );
@@ -151,7 +170,7 @@ export async function clearAllData(): Promise<void> {
 
 /** 导出全部数据为可下载的 JSON */
 export async function exportAllData(): Promise<string> {
-  const [userWords, sessions, settings, achievements, customBanks, customArticles] =
+  const [userWords, sessions, settings, achievements, customBanks, customArticles, mediaItems] =
     await Promise.all([
       db.userWords.toArray(),
       db.sessions.toArray(),
@@ -159,11 +178,12 @@ export async function exportAllData(): Promise<string> {
       db.achievements.toArray(),
       db.customBanks.toArray(),
       db.customArticles.toArray(),
+      db.mediaItems.toArray(),
     ]);
   return JSON.stringify(
     {
       app: 'englishmate',
-      version: 2,
+      version: 3,
       exportedAt: new Date().toISOString(),
       userWords,
       sessions,
@@ -171,6 +191,9 @@ export async function exportAllData(): Promise<string> {
       achievements,
       customBanks,
       customArticles,
+      // 媒体的视频/字幕文件本身不进备份，只带元数据、字幕文本与路径引用；
+      // 换机器恢复后需要重新关联本地视频文件（界面会给出提示）。
+      mediaItems,
     },
     null,
     2,
@@ -188,13 +211,22 @@ export async function importAllData(json: string): Promise<{ words: number; sess
     achievements?: UnlockedAchievement[];
     customBanks?: CustomBank[];
     customArticles?: CustomArticle[];
+    mediaItems?: MediaItem[];
   };
   if (data.app !== 'englishmate') {
     throw new Error('这不是 EnglishMate 导出的数据文件');
   }
   await db.transaction(
     'rw',
-    [db.userWords, db.sessions, db.settings, db.achievements, db.customBanks, db.customArticles],
+    [
+      db.userWords,
+      db.sessions,
+      db.settings,
+      db.achievements,
+      db.customBanks,
+      db.customArticles,
+      db.mediaItems,
+    ],
     async () => {
       await db.userWords.clear();
       await db.sessions.clear();
@@ -214,6 +246,12 @@ export async function importAllData(json: string): Promise<{ words: number; sess
       if (data.customArticles) {
         await db.customArticles.clear();
         if (data.customArticles.length) await db.customArticles.bulkPut(data.customArticles);
+      }
+      // 与 customArticles 同一口径：旧备份（version < 3）没有 mediaItems 字段时保留现状，
+      // 避免「恢复学习进度」顺手把用户已导入的剧集条目清掉。
+      if (data.mediaItems) {
+        await db.mediaItems.clear();
+        if (data.mediaItems.length) await db.mediaItems.bulkPut(data.mediaItems);
       }
       if (data.settings?.length) {
         await db.settings.clear();

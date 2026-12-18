@@ -154,3 +154,10 @@ export const IconCalendar = (p: P) => (
     <path d="M8 3v4M16 3v4M3 11h18" />
   </svg>
 );
+
+export const IconPlay = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="2" y="4" width="20" height="16" rx="2" />
+    <path d="M10 9.2v5.6l4.6-2.8z" fill="currentColor" stroke="none" />
+  </svg>
+);

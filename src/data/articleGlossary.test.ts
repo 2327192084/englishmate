@@ -72,9 +72,11 @@ describe('article-glossary.json 产物契约', () => {
     }
   });
 
-  it('体积受控：原始 JSON 小于 400KB（超了说明编码退化，前端加载会变慢）', () => {
+  // 178 篇经典短文（2026-12 扩量后）释义表原始 JSON 约 477KB、gzip 约 192KB。
+  // 上限跟着文章规模走：超过 512KB 说明漏了去重/编码退化，需要回头看生成脚本的 stats。
+  it('体积受控：原始 JSON 小于 512KB（超了说明编码退化，前端加载会变慢）', () => {
     const bytes = Buffer.byteLength(JSON.stringify(glossary));
-    expect(bytes).toBeLessThan(400 * 1024);
+    expect(bytes).toBeLessThan(512 * 1024);
   });
 
   it('variants 全部指向存在的词条，且不含自己', () => {

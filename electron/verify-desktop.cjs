@@ -150,6 +150,58 @@ async function main() {
       return 'ok';
     });
 
+    await check('导航含 /media 且 media preload 桥可用', async () => {
+      const r = await win.evaluate(() => ({
+        nav: Array.from(document.querySelectorAll('a')).some((a) => (a.getAttribute('href') || '') === '/media'),
+        keys: Object.keys(window.englishmate?.media ?? {}),
+      }));
+      if (!r.nav) throw new Error('导航里找不到 /media');
+      for (const k of ['pickVideo', 'pickSubtitle', 'readSubtitle', 'register']) {
+        if (!r.keys.includes(k)) throw new Error('media 桥缺方法 ' + k);
+      }
+      return r.keys;
+    });
+
+    await check('看剧媒体流式协议：Range 206 / 越界 416', async () => {
+      // 用一段真实字节测试 __media__ 路由；不依赖任何示例视频
+      const probe = path.join(SHOTS, 'range-probe.webm');
+      const bytes = Buffer.alloc(1000);
+      for (let i = 0; i < bytes.length; i += 1) bytes[i] = i % 251;
+      fs.writeFileSync(probe, bytes);
+      const r = await win.evaluate(
+        async ({ fp, expected }) => {
+          const reg = await window.englishmate.media.register(fp);
+          if (!reg.ok || !reg.url) return { error: 'register: ' + JSON.stringify(reg) };
+          const res = await fetch(reg.url, { headers: { Range: 'bytes=10-19' } });
+          const ab = new Uint8Array(await res.arrayBuffer());
+          const bad = await fetch(reg.url, { headers: { Range: 'bytes=5000-6000' } });
+          return {
+            status: res.status,
+            len: ab.byteLength,
+            contentRange: res.headers.get('content-range'),
+            acceptRanges: res.headers.get('accept-ranges'),
+            firstByte: ab[0],
+            expectFirst: expected,
+            badStatus: bad.status,
+          };
+        },
+        { fp: probe, expected: 10 % 251 },
+      );
+      if (r.error) throw new Error(r.error);
+      if (r.status !== 206) throw new Error('Range 状态码=' + r.status);
+      if (r.len !== 10) throw new Error('Range 字节数=' + r.len);
+      if (r.contentRange !== 'bytes 10-19/1000') throw new Error('Content-Range=' + r.contentRange);
+      if (r.firstByte !== r.expectFirst) throw new Error('字节内容不对: ' + r.firstByte);
+      if (r.badStatus !== 416) throw new Error('越界 Range 状态码=' + r.badStatus);
+      // 416 是故意触发的负例，Chromium 会自动往控制台写一条 "Failed to load resource"；
+      // 那是验证脚本造成的，不是应用错误——只剔除这一条，其它错误照旧会让最后一项失败。
+      for (let i = consoleErrors.length - 1; i >= 0; i -= 1) {
+        if (/416|Requested Range Not Satisfiable/.test(consoleErrors[i])) consoleErrors.splice(i, 1);
+      }
+      fs.unlinkSync(probe);
+      return { contentRange: r.contentRange, badStatus: r.badStatus };
+    });
+
     await check('首屏 + 刷新全程无控制台错误', async () => {
       if (consoleErrors.length) throw new Error(consoleErrors.slice(0, 3).join(' | '));
       await win.reload();

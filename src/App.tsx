@@ -7,6 +7,7 @@ import WordsPage from '@/pages/WordsPage';
 import ReviewPage from '@/pages/ReviewPage';
 import ArticlesPage from '@/pages/ArticlesPage';
 import SentencesPage from '@/pages/SentencesPage';
+import MediaPage from '@/pages/MediaPage';
 import StatsPage from '@/pages/StatsPage';
 import AchievementsPage from '@/pages/AchievementsPage';
 import SettingsPage from '@/pages/SettingsPage';
@@ -39,6 +40,7 @@ export default function App() {
         <Route path="/review" element={<ReviewPage />} />
         <Route path="/articles" element={<ArticlesPage />} />
         <Route path="/sentences" element={<SentencesPage />} />
+        <Route path="/media" element={<MediaPage />} />
         <Route path="/stats" element={<StatsPage />} />
         <Route path="/achievements" element={<AchievementsPage />} />
         <Route path="/settings" element={<SettingsPage />} />

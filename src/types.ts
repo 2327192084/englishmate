@@ -368,6 +368,55 @@ export interface Article {
   source: string;
 }
 
+/** ---------- 看剧学习（本地视频 + 字幕） ---------- */
+
+/**
+ * 一条字幕。
+ *
+ * 双语字幕时 `text` 是英文原文、`zh` 是中文译文；只有一种语言时整行并入 `text`。
+ * 时间单位为秒（保留毫秒精度），由 `src/lib/subtitles.ts` 解析得到。
+ */
+export interface MediaCue {
+  /** 开始时间（秒） */
+  start: number;
+  /** 结束时间（秒） */
+  end: number;
+  /** 主要文本（英文；单语中文时就是中文） */
+  text: string;
+  /** 中文译文（同一条字幕的第二行，或另一语言行） */
+  zh?: string;
+}
+
+/**
+ * 一集本地剧集。
+ *
+ * 视频本身不进 IndexedDB——只存磁盘路径引用（桌面端），Web 端为 null（每次会话重选）。
+ * 字幕解析结果随条目一起存，加载列表时不必重新解析。
+ */
+export interface MediaItem {
+  id: string;
+  title: string;
+  /** 剧名（可选，预留分组用） */
+  show?: string;
+  /** 集名/集号（可选） */
+  episode?: string;
+  /** 视频文件名（文件丢失时仍可显示） */
+  fileName: string;
+  /** 视频绝对路径（桌面端）；Web 端为 null */
+  videoPath: string | null;
+  /** 字幕文件名（可选） */
+  subtitleName?: string;
+  /** 字幕文件绝对路径（桌面端）；Web 端为 null */
+  subtitlePath?: string | null;
+  /** 视频时长（秒），播放后回填 */
+  duration?: number;
+  /** 解析后的字幕 */
+  cues: MediaCue[];
+  /** 续播进度 */
+  progress?: { currentTime: number; cueIndex?: number; updatedAt: number };
+  createdAt: number;
+}
+
 /** ---------- 成就 ---------- */
 
 export interface AchievementDef {

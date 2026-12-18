@@ -16,8 +16,9 @@
  *  - 外域链接走系统浏览器，窗口内禁止导航
  *  - 权限申请一律拒绝
  */
-const { app, BrowserWindow, protocol, shell, ipcMain, Menu } = require('electron');
+const { app, BrowserWindow, protocol, shell, ipcMain, Menu, dialog } = require('electron');
 const { spawn } = require('node:child_process');
+const { Readable } = require('node:stream');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -141,6 +142,160 @@ const MIME = {
   '.map': 'application/json; charset=utf-8',
 };
 
+/* ══════════════════════════════════════════════════════════════════════════
+ * 看剧学习：本地视频/字幕访问
+ *
+ * ── 为什么不能让 <video src="file://..."> 直接读 ──────────────────────────
+ * 页面 origin 是 app://englishmate 且 webSecurity 开启，file:// 属于跨源，
+ * 和 TTS 音频一样会被静默拦掉。所以复用同一个 app:// 协议，开
+ * `/__media__/<token>` 子路径，由主进程把 token 映射回用户选过的绝对路径。
+ *
+ * ── 为什么用 token 而不是把路径放 URL 里 ─────────────────────────────────
+ * URL 里直接拼路径等于把「任意读盘」暴露给页面（以及可能被 devtools 改）。
+ * token → 路径的映射只存在主进程内存：只有用户通过系统对话框选过的文件
+ * （或从 DB 里恢复的、扩展名合法的旧记录）才会被登记，且会话结束即失效。
+ *
+ * ── Range 支持 ───────────────────────────────────────────────────────────
+ * 拖动进度条 / 跳秒会让 Chromium 发 Range 请求；不支持的话每次都要整段重下，
+ * 大视频无法拖动。这里实现单段 Range（206 Partial Content）+ 流式传输，
+ * 不把整部电影读进内存。
+ */
+const mediaTokens = new Map(); // token -> 绝对路径
+let mediaTokenSeq = 0;
+
+const MEDIA_EXTENSIONS = new Set([
+  '.mp4', '.m4v', '.webm', '.mov', '.mkv', '.avi',
+  '.mp3', '.m4a', '.aac', '.wav', '.flac', '.ogg',
+]);
+const SUBTITLE_EXTENSIONS = new Set(['.srt', '.vtt', '.ass', '.ssa']);
+
+const MEDIA_MIME = {
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.mkv': 'video/x-matroska',
+  '.avi': 'video/x-msvideo',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.wav': 'audio/wav',
+  '.flac': 'audio/flac',
+  '.ogg': 'audio/ogg',
+};
+
+function registerMediaPath(filePath) {
+  const abs = path.resolve(filePath);
+  for (const [token, p] of mediaTokens) {
+    if (p === abs) return token;
+  }
+  mediaTokenSeq += 1;
+  const token = `m${mediaTokenSeq.toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  mediaTokens.set(token, abs);
+  return token;
+}
+
+/** `/__media__/<token>` → 绝对路径；其它 URL 返回 null */
+function resolveMediaPath(requestUrl) {
+  const { pathname } = new URL(requestUrl);
+  if (!pathname.startsWith('/__media__/')) return null;
+  const token = decodeURIComponent(pathname.slice('/__media__/'.length));
+  if (!token || token.includes('/')) return null;
+  return mediaTokens.get(token) ?? null;
+}
+
+function parseRangeHeader(header, size) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(header).trim());
+  if (!m) return null;
+  let start = m[1] ? Number(m[1]) : null;
+  let end = m[2] ? Number(m[2]) : null;
+  if (start === null && end === null) return null;
+  if (start === null) {
+    start = Math.max(0, size - end);
+    end = size - 1;
+  } else if (end === null || end >= size) {
+    end = size - 1;
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size) {
+    return { unsatisfiable: true };
+  }
+  return { start, end };
+}
+
+async function respondWithMedia(request) {
+  const filePath = resolveMediaPath(request.url);
+  if (!filePath) {
+    return new Response('Not Found', { status: 404, headers: { 'content-type': 'text/plain' } });
+  }
+  let stat;
+  try {
+    stat = fs.statSync(filePath);
+  } catch {
+    stat = null;
+  }
+  if (!stat || !stat.isFile()) {
+    return new Response('Not Found', { status: 404, headers: { 'content-type': 'text/plain' } });
+  }
+  const ext = path.extname(filePath).toLowerCase();
+  const type = MEDIA_MIME[ext] || 'application/octet-stream';
+  const size = stat.size;
+  const baseHeaders = {
+    'content-type': type,
+    'accept-ranges': 'bytes',
+    'cache-control': 'no-store',
+    'cross-origin-resource-policy': 'same-origin',
+  };
+
+  const rangeHeader = request.headers.get('range');
+  if (rangeHeader) {
+    const parsed = parseRangeHeader(rangeHeader, size);
+    if (parsed?.unsatisfiable) {
+      return new Response(null, {
+        status: 416,
+        headers: { ...baseHeaders, 'content-range': `bytes */${size}` },
+      });
+    }
+    if (parsed) {
+      const { start, end } = parsed;
+      const headers = {
+        ...baseHeaders,
+        'content-length': String(end - start + 1),
+        'content-range': `bytes ${start}-${end}/${size}`,
+      };
+      if (request.method === 'HEAD') return new Response(null, { status: 206, headers });
+      const stream = Readable.toWeb(fs.createReadStream(filePath, { start, end }));
+      return new Response(stream, { status: 206, headers });
+    }
+  }
+
+  const headers = { ...baseHeaders, 'content-length': String(size) };
+  if (request.method === 'HEAD') return new Response(null, { status: 200, headers });
+  const stream = Readable.toWeb(fs.createReadStream(filePath));
+  return new Response(stream, { status: 200, headers });
+}
+
+/** 字幕文本解码：BOM → UTF-8（严格）→ GBK 回退 → 宽容 UTF-8 */
+function decodeSubtitleBuffer(buf) {
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
+    return new TextDecoder('utf-16le').decode(buf.subarray(2));
+  }
+  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
+    return new TextDecoder('utf-16be').decode(buf.subarray(2));
+  }
+  const start = buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf ? 3 : 0;
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buf.subarray(start));
+  } catch {
+    try {
+      return new TextDecoder('gbk').decode(buf);
+    } catch {
+      return new TextDecoder('utf-8').decode(buf.subarray(start));
+    }
+  }
+}
+
+const MAX_SUBTITLE_BYTES = 20 * 1024 * 1024;
+
 /**
  * 把 app:// 请求映射到 dist 下的真实文件。
  * 越界（../）与不存在统一返回 404，不泄露磁盘结构。
@@ -178,6 +333,10 @@ function resolveAssetPath(requestUrl) {
 }
 
 async function serveAppProtocol(request) {
+  // 看剧学习：本地视频/字幕经 token 流式访问（支持 Range）
+  if (new URL(request.url).pathname.startsWith('/__media__/')) {
+    return respondWithMedia(request);
+  }
   const filePath = resolveAssetPath(request.url);
   if (!filePath) {
     return new Response('Not Found', { status: 404, headers: { 'content-type': 'text/plain' } });
@@ -301,6 +460,74 @@ ipcMain.handle('englishmate:version', () => {
     return { app: pkg.version, electron: process.versions.electron, origin: APP_ORIGIN };
   } catch {
     return { app: '0.1.0', electron: process.versions.electron, origin: APP_ORIGIN };
+  }
+});
+
+/* ── 看剧学习：文件选择 / 字幕读取 / 路径登记 ──────────────────────────── */
+
+function mediaDialogWindow() {
+  return BrowserWindow.getFocusedWindow() || mainWindow || undefined;
+}
+
+/** 渲染进程拿到的是「路径 + 同源 URL」，不给它原始 fs 能力 */
+ipcMain.handle('englishmate:media-pick-video', async () => {
+  const result = await dialog.showOpenDialog(mediaDialogWindow(), {
+    title: '选择视频文件',
+    properties: ['openFile'],
+    filters: [
+      { name: '视频文件', extensions: ['mp4', 'm4v', 'webm', 'mov', 'mkv', 'avi'] },
+      { name: '所有文件', extensions: ['*'] },
+    ],
+  });
+  if (result.canceled || !result.filePaths?.[0]) return null;
+  const p = path.resolve(result.filePaths[0]);
+  const token = registerMediaPath(p);
+  return { path: p, name: path.basename(p), url: `${APP_ORIGIN}/__media__/${token}` };
+});
+
+ipcMain.handle('englishmate:media-pick-subtitle', async () => {
+  const result = await dialog.showOpenDialog(mediaDialogWindow(), {
+    title: '选择字幕文件',
+    properties: ['openFile'],
+    filters: [
+      { name: '字幕文件', extensions: ['srt', 'vtt', 'ass', 'ssa'] },
+      { name: '所有文件', extensions: ['*'] },
+    ],
+  });
+  if (result.canceled || !result.filePaths?.[0]) return null;
+  const p = path.resolve(result.filePaths[0]);
+  return { path: p, name: path.basename(p) };
+});
+
+ipcMain.handle('englishmate:media-read-subtitle', async (_e, filePath) => {
+  try {
+    const p = path.resolve(String(filePath || ''));
+    const stat = fs.statSync(p);
+    if (!stat.isFile()) return { ok: false, error: '不是文件' };
+    if (stat.size > MAX_SUBTITLE_BYTES) return { ok: false, error: '字幕文件过大（上限 20MB）' };
+    const content = decodeSubtitleBuffer(fs.readFileSync(p));
+    return { ok: true, content };
+  } catch (err) {
+    return { ok: false, error: err?.message || '读取字幕失败' };
+  }
+});
+
+/**
+ * 恢复会话：把 DB 里存的绝对路径重新登记成 token。
+ * 只放行视频/字幕扩展名且真实存在的文件——即使 DB 被改，也不能凭空读任意文件。
+ */
+ipcMain.handle('englishmate:media-register', async (_e, filePath) => {
+  try {
+    const p = path.resolve(String(filePath || ''));
+    const ext = path.extname(p).toLowerCase();
+    if (!MEDIA_EXTENSIONS.has(ext) && !SUBTITLE_EXTENSIONS.has(ext)) {
+      return { ok: false, error: '不支持的文件类型' };
+    }
+    if (!fs.existsSync(p)) return { ok: false, error: '文件不存在' };
+    const token = registerMediaPath(p);
+    return { ok: true, url: `${APP_ORIGIN}/__media__/${token}`, path: p, name: path.basename(p) };
+  } catch (err) {
+    return { ok: false, error: err?.message || '登记失败' };
   }
 });
 
