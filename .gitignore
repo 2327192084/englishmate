@@ -43,3 +43,6 @@ release/
 # 本地开发文档（不进入公开仓库）
 docs/
 CONTRIBUTING.md
+
+# 第三方二进制（ffmpeg/ffprobe，用 npm run fetch:ffmpeg 下载；打包时复制到 release 的 resources/ffmpeg）
+vendor/

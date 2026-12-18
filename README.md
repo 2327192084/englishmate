@@ -26,7 +26,7 @@ EnglishMate 通过“看拼写、听发音、敲键盘”的方式练习英语�
 | 间隔复习 | FSRS-4.5 安排复习与错词重练 |
 | 文章练习 | 逐句跟打、听写、中英对照、点词查释义 |
 | 句子练习 | 整句输入、完形填空、窄式精听 |
-| 看剧学习 | 导入本地视频 + SRT/VTT/ASS 字幕（支持双语），逐句跳转/单句循环/倍速/点词查义，生词进自定义词库「看剧生词」（接入 FSRS），好句收藏进「看剧收藏」文章 |
+| 看剧学习 | 导入本地视频 + SRT/VTT/ASS 字幕（支持双语），逐句跳转/单句循环/倍速/点词查义，生词进自定义词库「看剧生词」（接入 FSRS），好句收藏进「看剧收藏」文章；记住每集播放进度；支持常见格式（mp4/webm/mov/mkv/avi/ts/flv 等）自动适配播放，以及从视频内嵌字幕轨提取双语字幕 |
 | 内置词库 | 16 个词库，覆盖中小学、考试、程序员和医学等场景 |
 | 学习记录 | 错词本、收藏、已掌握、WPM、正确率和学习热力图 |
 | 本地数据 | IndexedDB 存储，支持 JSON 导入与导出 |
@@ -53,18 +53,20 @@ npm run preview      # 预览生产构建
 npm run test         # 单元、集成和渲染测试
 npm run typecheck    # TypeScript 类型检查
 npm run verify       # 校验词库与文章数据
+npm run fetch:ffmpeg # 开发环境下载 ffmpeg/ffprobe（看剧转码与内嵌字幕提取用）
 ```
 
 ## Windows 桌面版
 
 可以从 [Releases](https://github.com/2327192084/englishmate/releases/latest) 下载安装包。
 
-桌面版使用 Electron，页面通过 `app://englishmate/` 加载，以保证 IndexedDB 等本地存储正常工作。安装包使用 Inno Setup 构建，采用每用户安装，不删除用户学习数据。
+桌面版使用 Electron，页面通过 `app://englishmate/` 加载，以保证 IndexedDB 等本地存储正常工作。安装包使用 Inno Setup 构建，采用每用户安装，不删除用户学习数据。安装包自带 `resources/ffmpeg/`（FFmpeg/FFprobe，GPL-3.0，见 [THIRD_PARTY_NOTICES](./THIRD_PARTY_NOTICES.md)），用于视频多格式转码与内嵌字幕提取；视频文件本身不会复制进应用或数据库，只记住路径、字幕文本与播放进度，转码副本放在缓存目录可随时清空。
 
 本地构建桌面版：
 
 ```bash
-npm run build:desktop
+npm run fetch:ffmpeg    # 先把 ffmpeg/ffprobe 下载到 vendor/ffmpeg
+npm run build:desktop   # 再把 dist、main.cjs、preload.cjs、media-tools.cjs、vendor/ffmpeg 同步到 release/EnglishMate
 "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" packaging\englishmate.iss
 ```
 
@@ -109,7 +111,7 @@ packaging/        Windows 安装包脚本
 
 ## 许可
 
-代码采用 [MIT](./LICENSE)。
+代码采用 [MIT](./LICENSE)。桌面版另单独分发 FFmpeg / FFprobe（GPL-3.0），详见 [THIRD_PARTY_NOTICES](./THIRD_PARTY_NOTICES.md)。
 
 数据来源与许可：
 

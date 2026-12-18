@@ -10,6 +10,7 @@ import {
   decodeSubtitleBytes,
   findCueIndex,
   formatClock,
+  mergeCueTracks,
   parseSubtitles,
 } from './subtitles';
 
@@ -231,3 +232,45 @@ describe('decodeSubtitleBytes', () => {
     expect(decodeSubtitleBytes(buf)).toBe('你好');
   });
 });
+
+describe('mergeCueTracks 双语轨合并', () => {
+  it('按时间重叠把中文轨配对到英文句', () => {
+    const en = [
+      { start: 1, end: 3, text: 'Hello there.' },
+      { start: 4, end: 6, text: 'How are you?' },
+    ];
+    const zh = [
+      { start: 1.1, end: 2.9, text: '你好呀。' },
+      { start: 4.2, end: 5.8, text: '你还好吗？' },
+    ];
+    const out = mergeCueTracks(en, zh);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toMatchObject({ text: 'Hello there.', zh: '你好呀。' });
+    expect(out[1]).toMatchObject({ text: 'How are you?', zh: '你还好吗？' });
+  });
+
+  it('未配上的英文保留原样，未配上的中文单独成条并按时间排序', () => {
+    const en = [{ start: 5, end: 7, text: 'Only English.' }];
+    const zh = [
+      { start: 1, end: 2, text: '只有中文。' },
+      { start: 5.2, end: 6.8, text: '只有英文。' },
+    ];
+    const out = mergeCueTracks(en, zh);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toMatchObject({ start: 1, text: '只有中文。' });
+    expect(out[1]).toMatchObject({ start: 5, text: 'Only English.', zh: '只有英文。' });
+  });
+
+  it('完全无重叠时不硬配', () => {
+    const en = [{ start: 1, end: 2, text: 'A' }];
+    const zh = [{ start: 10, end: 11, text: '甲' }];
+    const out = mergeCueTracks(en, zh);
+    expect(out).toHaveLength(2);
+    expect(out.find((c) => c.text === 'A')?.zh).toBeUndefined();
+  });
+
+  it('空输入返回空数组', () => {
+    expect(mergeCueTracks([], [])).toEqual([]);
+  });
+});
+

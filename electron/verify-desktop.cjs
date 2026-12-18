@@ -156,8 +156,25 @@ async function main() {
         keys: Object.keys(window.englishmate?.media ?? {}),
       }));
       if (!r.nav) throw new Error('导航里找不到 /media');
-      for (const k of ['pickVideo', 'pickSubtitle', 'readSubtitle', 'register']) {
+      for (const k of [
+        'pickVideo',
+        'pickSubtitle',
+        'readSubtitle',
+        'register',
+        'probe',
+        'ensurePlayable',
+        'cancelJob',
+        'jobStatus',
+        'extractSubtitle',
+        'cacheInfo',
+        'clearCache',
+        'onJob',
+      ]) {
         if (!r.keys.includes(k)) throw new Error('media 桥缺方法 ' + k);
+      }
+      for (const f of ['ffmpeg.exe', 'ffprobe.exe']) {
+        const p = path.join(APP_DIR, 'resources', 'ffmpeg', f);
+        if (!fs.existsSync(p)) throw new Error('缺随包分量 resources/ffmpeg/' + f + '（转码与内嵌字幕提取不可用）');
       }
       return r.keys;
     });

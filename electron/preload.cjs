@@ -48,5 +48,35 @@ contextBridge.exposeInMainWorld('englishmate', {
     readSubtitle: (filePath) => ipcRenderer.invoke('englishmate:media-read-subtitle', filePath),
     /** 把上次保存的绝对路径重新登记成播放地址（应用重启后使用）；返回 { ok, url } */
     register: (filePath) => ipcRenderer.invoke('englishmate:media-register', filePath),
+    /** 探测视频（时长 / 编码 / 内嵌字幕轨）；返回 { ok, probe } 或 { ok:false, error } */
+    probe: (filePath) => ipcRenderer.invoke('englishmate:media-probe', filePath),
+    /**
+     * 准备可播放地址：直连 / 复用缓存 / 启动转码任务。
+     * 返回 { ok, mode:'direct'|'remux'|'transcode', url? , jobId?, cacheKey? } 或 { ok:false, error }
+     */
+    ensurePlayable: (filePath, fileName) => ipcRenderer.invoke('englishmate:media-ensure-playable', filePath, fileName),
+    /** 取消转码任务 */
+    cancelJob: (jobId) => ipcRenderer.invoke('englishmate:media-cancel-job', jobId),
+    /** 查询转码任务状态（一次性） */
+    jobStatus: (jobId) => ipcRenderer.invoke('englishmate:media-job-status', jobId),
+    /** 从视频提取内嵌文字字幕（输出 SRT 文本）；返回 { ok, content } 或 { ok:false, error } */
+    extractSubtitle: (filePath, streamIndex) => ipcRenderer.invoke('englishmate:media-extract-subtitle', filePath, streamIndex),
+    /** 转码缓存占用 { bytes, files } */
+    cacheInfo: () => ipcRenderer.invoke('englishmate:media-cache-info'),
+    /** 清空转码缓存 { ok, removed, bytes } */
+    clearCache: () => ipcRenderer.invoke('englishmate:media-clear-cache'),
+    /**
+     * 订阅转码任务进度事件：{ jobId, cacheKey, state:'running'|'done'|'error'|'cancelled', progress, speed?, url?, error? }
+     * 返回取消订阅函数。
+     */
+    onJob: (callback) => {
+      const listener = (_event, payload) => {
+        try { callback(payload); } catch { /* 渲染侧回调异常不应冒泡 */ }
+      };
+      ipcRenderer.on('englishmate:media-job', listener);
+      return () => {
+        try { ipcRenderer.removeListener('englishmate:media-job', listener); } catch { /* ignore */ }
+      };
+    },
   },
 });

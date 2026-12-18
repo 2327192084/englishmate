@@ -2,34 +2,53 @@
  * 看剧学习页。
  *
  * 结构：
- *  - 剧集列表：导入过的每一集（标题、字幕条数、续播进度）
+ *  - 剧集列表：导入过的每一集（标题、字幕条数、续播进度、转码缓存占用）
  *  - 播放器：<video> + 自制控制条 + 当前台词大字幕（点词查释义）
  *  - 字幕侧栏：整集台词列表，点时间跳播、点词查释义；自动跟随当前句
  *
  * 关键约束：
  *  - 视频不进入 IndexedDB。桌面端存绝对路径，经主进程 `__media__/<token>`
  *    流式回传（支持 Range）；Web 端用会话级 blob URL，刷新后需重选文件。
+ *  - 续播进度：DB + localStorage 镜像双写，重新打开/重选文件后从上次位置继续。
+ *  - 多格式支持：桌面端 ffprobe 探测 → 能直连就直连；h264 容器可直接封装
+ *    （remux）；其它转码为 H.264/AAC MP4 放进 `<userData>/media-cache`
+ *    （可丢弃、可清空的缓存，成片不进 IndexedDB）。
+ *  - 内嵌字幕：ffmpeg 提取文字字幕轨（SRT 文本 → 走同一解析器），中英两轨
+ *    自动合并成双语字幕。
  *  - 释义复用「文章点词释义表」（`lookupArticleWord`），不额外下载大词库。
  *  - 生词写入自定义词库「看剧生词」并生成一张待学卡片；收藏的台词追加到
  *    自定义文章「看剧收藏」，可在文章页跟打。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
-import type { MediaCue, MediaItem, WordEntry } from '@/types';
+import type {
+  MediaCue,
+  MediaItem,
+  MediaJobEvent,
+  MediaProbe,
+  MediaSubtitleStream,
+  WordEntry,
+} from '@/types';
 import {
   addMediaFavoriteSentence,
   addMediaWord,
   deleteMediaItem,
   desktopMedia,
+  findMediaItemByPath,
+  findMediaItemByWebFile,
   getMediaItem,
   getSessionVideo,
   isDesktopMediaAvailable,
   listMediaItems,
+  patchMediaItem,
+  pickStableMediaId,
+  readMediaProgress,
   saveMediaItem,
   saveMediaProgress,
   setSessionVideo,
 } from '@/data/media';
-import { decodeSubtitleBytes, findCueIndex, formatClock, parseSubtitles } from '@/lib/subtitles';
+import { decodeSubtitleBytes, findCueIndex, formatClock, mergeCueTracks, parseSubtitles } from '@/lib/subtitles';
+import { clampMediaTime, makeDesktopSourceKey, makeWebSourceKey } from '@/lib/mediaIdentity';
 import { player } from '@/lib/playerState';
 import type { PlayerState } from '@/lib/playerState';
 import { loadArticleGlossary, lookupArticleWord } from '@/data/articleGlossary';
@@ -45,6 +64,65 @@ function stripExt(name: string): string {
 
 function makeMediaId(): string {
   return `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function formatBytes(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return '0 MB';
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  const mb = n / (1024 * 1024);
+  return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(1)} MB`;
+}
+
+function langName(code: string): string {
+  const c = code.toLowerCase();
+  if (c === 'en' || c === 'eng') return '英语';
+  if (c === 'zh' || c === 'zho' || c === 'chi' || c.startsWith('zh-')) return '中文';
+  if (c === 'ja' || c === 'jpn') return '日语';
+  if (c === 'ko' || c === 'kor') return '韩语';
+  if (c === 'fr' || c === 'fra' || c === 'fre') return '法语';
+  if (c === 'de' || c === 'deu' || c === 'ger') return '德语';
+  if (c === 'es' || c === 'spa') return '西班牙语';
+  return code;
+}
+
+function streamLabel(s: MediaSubtitleStream): string {
+  const parts = [s.lang ? langName(s.lang) : '未知语言', s.codec || '字幕'];
+  if (s.title) parts.push(s.title);
+  parts.push(`#${s.index}`);
+  return parts.join(' · ');
+}
+
+/** 一条字幕轨是否以中文为主（用来区分中文字幕轨 / 英文字幕轨） */
+function isChineseCues(cues: MediaCue[]): boolean {
+  let cjk = 0;
+  let latin = 0;
+  for (const c of cues) {
+    for (const ch of c.text) {
+      const code = ch.codePointAt(0) ?? 0;
+      if (code >= 0x4e00 && code <= 0x9fff) cjk += 1;
+      else if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122)) latin += 1;
+    }
+  }
+  return cjk > 0 && cjk >= latin * 0.5;
+}
+
+/** 多条抽取出来的字幕轨 → 一条双语字幕：英文轨为主、中文轨按时间重叠配对成 zh */
+function combineTracks(tracks: MediaCue[][]): MediaCue[] {
+  const en = tracks.find((t) => !isChineseCues(t));
+  const zh = tracks.find((t) => isChineseCues(t));
+  if (en && zh) return mergeCueTracks(en, zh);
+  if (en) return en;
+  if (zh) return zh.map((c) => ({ ...c, zh: undefined }));
+  return [];
+}
+
+/** 内嵌字幕轨默认勾选：不超过两轨全选；更多时优先默认轨与中/英轨，最多两轨 */
+function defaultSelectedStreams(streams: MediaSubtitleStream[]): number[] {
+  if (streams.length <= 2) return streams.map((s) => s.index);
+  const preferred = streams.filter(
+    (s) => s.isDefault || /^(en|eng|zh|zho|chi)/i.test(s.lang ?? ''),
+  );
+  return (preferred.length ? preferred : streams).slice(0, 2).map((s) => s.index);
 }
 
 interface TokenPart {
@@ -116,14 +194,50 @@ interface SelectedWord {
   cue: MediaCue;
 }
 
+/** 导入时「发现内嵌字幕」选择框的状态 */
+interface SubtitlePickState {
+  filePath: string;
+  fileName: string;
+  probe?: MediaProbe;
+  streams: MediaSubtitleStream[];
+  graphicCount: number;
+  selected: number[];
+}
+
+/** 播放中「提取内嵌字幕」选择框的状态 */
+interface ExtractState {
+  streams: MediaSubtitleStream[];
+  graphicCount: number;
+  selected: number[];
+}
+
+/** 播放准备状态（转码/封装/失败） */
+interface PrepState {
+  phase: 'preparing' | 'transcoding' | 'error';
+  jobId?: string;
+  mode?: string;
+  progress: number;
+  speed?: string;
+  error?: string;
+}
+
 export default function MediaPage() {
   const [items, setItems] = useState<MediaItem[] | null>(null);
   const [active, setActive] = useState<MediaItem | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [videoMissing, setVideoMissing] = useState(false);
+  const [prep, setPrep] = useState<PrepState | null>(null);
+  const [prepNonce, setPrepNonce] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [selected, setSelected] = useState<SelectedWord | null>(null);
   const [glossaryReady, setGlossaryReady] = useState(false);
+
+  const [subPick, setSubPick] = useState<SubtitlePickState | null>(null);
+  const [extract, setExtract] = useState<ExtractState | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [extracting, setExtracting] = useState(false);
+  const [ffmpegMissing, setFfmpegMissing] = useState(false);
+  const [cache, setCache] = useState<{ bytes: number; files: number } | null>(null);
 
   const [loopCue, setLoopCue] = useState(false);
   const cuesRef = useRef<MediaCue[]>([]);
@@ -131,6 +245,7 @@ export default function MediaPage() {
   const currentCueRef = useRef<MediaCue | null>(null);
   const activeIdRef = useRef<string | null>(null);
   const pendingSeek = useRef<number | null>(null);
+  const timeRef = useRef<{ t: number; d: number }>({ t: 0, d: 0 });
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const [showAllCues, setShowAllCues] = useState(false);
@@ -182,41 +297,138 @@ export default function MediaPage() {
     setItems(await listMediaItems());
   }, []);
 
-  /* 当前剧集变化 → 重置播放状态、待跳进度 */
+  const refreshCache = useCallback(async () => {
+    const d = desktopMedia();
+    if (!d) {
+      setCache(null);
+      return;
+    }
+    try {
+      setCache(await d.cacheInfo());
+    } catch {
+      setCache(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (desktop) void refreshCache();
+  }, [desktop, refreshCache, items]);
+
+  /* 当前剧集变化 → 重置播放状态与时间快照（续播位置由 openItem 预先写入 pendingSeek） */
   useEffect(() => {
     if (!active) return;
     player.resetTime();
     setSelected(null);
     setLoopCue(false);
-    pendingSeek.current = active.progress?.currentTime ?? 0;
+    timeRef.current = { t: 0, d: active.probe?.duration ?? active.duration ?? 0 };
   }, [active?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* 解析视频地址：桌面端按路径登记 token；Web 端取会话 blob */
+  /* 准备播放地址：桌面端 探测/直连/缓存/转码；Web 端取会话 blob */
   useEffect(() => {
     if (!active) {
       setVideoUrl(null);
       setVideoMissing(false);
+      setPrep(null);
       return;
     }
     let cancelled = false;
+    let offJob: (() => void) | null = null;
     setVideoUrl(null);
     setVideoMissing(false);
+    setPrep({ phase: 'preparing', progress: 0 });
     const d = desktopMedia();
     if (d && active.videoPath) {
-      void d.register(active.videoPath).then((r) => {
-        if (cancelled) return;
-        if (r.ok && r.url) setVideoUrl(r.url);
-        else setVideoMissing(true);
-      });
+      const filePath = active.videoPath;
+      const fileName = active.fileName;
+      const fail = (msg: string) => {
+        if (!cancelled) setPrep({ phase: 'error', error: msg, progress: 0 });
+      };
+      const startJob = (jobId: string, mode?: string) => {
+        const onEv = (ev: MediaJobEvent) => {
+          if (cancelled || ev.jobId !== jobId) return;
+          if (ev.state === 'running') {
+            setPrep({ phase: 'transcoding', jobId, mode, progress: ev.progress, speed: ev.speed });
+          } else if (ev.state === 'done') {
+            if (ev.url) {
+              setPrep(null);
+              setVideoUrl(ev.url);
+            } else {
+              setPrep({ phase: 'error', jobId, progress: 1, error: '转码完成但没有返回播放地址' });
+            }
+          } else if (ev.state === 'error') {
+            setPrep({ phase: 'error', jobId, progress: ev.progress, error: ev.error ?? '转码失败' });
+          } else if (ev.state === 'cancelled') {
+            setPrep({ phase: 'error', jobId, progress: ev.progress, error: '已取消转码' });
+          }
+        };
+        offJob = d.onJob(onEv);
+        void d
+          .jobStatus(jobId)
+          .then((st) => {
+            if (cancelled || !st) return;
+            if (st.state === 'done' && st.url) {
+              setPrep(null);
+              setVideoUrl(st.url);
+            } else if (st.state === 'error') {
+              setPrep({ phase: 'error', jobId, progress: st.progress, error: st.error ?? '转码失败' });
+            } else if (st.state === 'cancelled') {
+              setPrep({ phase: 'error', jobId, progress: st.progress, error: '已取消转码' });
+            } else if (st.state === 'running' || st.state === 'queued') {
+              setPrep({ phase: 'transcoding', jobId, mode: st.mode, progress: st.progress, speed: st.speed });
+            }
+          })
+          .catch(() => {
+            /* 状态查询失败不影响后续事件推送 */
+          });
+      };
+      void d
+        .ensurePlayable(filePath, fileName)
+        .then((r) => {
+          if (cancelled) return;
+          if (r.ok) {
+            if (r.url) {
+              setPrep(null);
+              setVideoUrl(r.url);
+            } else if (r.jobId) {
+              setPrep({ phase: 'transcoding', jobId: r.jobId, mode: r.mode, progress: 0 });
+              startJob(r.jobId, r.mode);
+            } else {
+              fail('准备播放失败');
+            }
+            return;
+          }
+          if (r.error?.includes('缺少 ffmpeg')) {
+            setFfmpegMissing(true);
+            // 没有 ffmpeg：退回直接用原文件播放（能播的容器照样能播）
+            void d.register(filePath).then((reg) => {
+              if (cancelled) return;
+              if (reg.ok && reg.url) {
+                setPrep(null);
+                setVideoUrl(reg.url);
+              } else {
+                fail(reg.error ?? '找不到视频文件（可能被移动或删除）');
+              }
+            });
+            return;
+          }
+          fail(r.error ?? '准备播放失败');
+        })
+        .catch((err) => fail(err instanceof Error ? err.message : '准备播放失败'));
     } else {
       const u = getSessionVideo(active.id);
-      if (u) setVideoUrl(u);
-      else setVideoMissing(true);
+      if (u) {
+        setPrep(null);
+        setVideoUrl(u);
+      } else {
+        setPrep(null);
+        setVideoMissing(true);
+      }
     }
     return () => {
       cancelled = true;
+      offJob?.();
     };
-  }, [active?.id, active?.videoPath]);
+  }, [active?.id, active?.videoPath, prepNonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* 把 <video> 绑定到播放器状态仓库 */
   useEffect(() => {
@@ -229,36 +441,52 @@ export default function MediaPage() {
     };
   }, [active?.id, videoUrl]);
 
-  /* 进度上报：每 5 秒一次 + 切换/离开时补一次 */
+  /* 进度上报：每秒（播放中）+ 暂停/切走/隐藏/关窗时补一次 */
   useEffect(() => {
     const id = active?.id;
     if (!id) return;
     const itemCues = active.cues;
+    const itemDur = active.probe?.duration ?? active.duration ?? 0;
     const save = () => {
-      const t = player.state.time;
-      if (!Number.isFinite(t) || t <= 0) return;
-      void saveMediaProgress(id, { currentTime: t, cueIndex: findCueIndex(itemCues, t) });
+      const { t, d } = timeRef.current;
+      if (!Number.isFinite(t) || t <= 0.5) return;
+      const at = clampMediaTime(t, d > 0 ? d : itemDur);
+      const idx = findCueIndex(itemCues, at);
+      void saveMediaProgress(id, { currentTime: at, cueIndex: idx >= 0 ? idx : undefined });
     };
     const timer = window.setInterval(() => {
-      if (videoRef.current && !videoRef.current.paused) save();
-    }, 5000);
+      const v = videoRef.current;
+      if (v && !v.paused && v.readyState >= 1) save();
+    }, 1000);
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') save();
+    };
+    const onPageHide = () => save();
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('beforeunload', onPageHide);
     return () => {
       window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('beforeunload', onPageHide);
       save();
     };
   }, [active?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const saveNow = useCallback(() => {
+  const saveNow = useCallback(async () => {
     const id = activeIdRef.current;
     if (!id) return;
-    const t = player.state.time;
-    if (!Number.isFinite(t) || t <= 0) return;
-    void saveMediaProgress(id, { currentTime: t, cueIndex: findCueIndex(cuesRef.current, t) });
+    const { t, d } = timeRef.current;
+    if (!Number.isFinite(t) || t <= 0.5) return;
+    const at = clampMediaTime(t, d);
+    const idx = findCueIndex(cuesRef.current, at);
+    await saveMediaProgress(id, { currentTime: at, cueIndex: idx >= 0 ? idx : undefined });
   }, []);
 
-  /* 键盘快捷键：空格 / ←→ / L / M */
+  /* 键盘快捷键：空格 / ←→ / L / M（弹窗打开时不响应） */
   useEffect(() => {
-    if (!active) return;
+    if (!active || subPick || extract) return;
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
@@ -281,7 +509,7 @@ export default function MediaPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [active]);
+  }, [active, subPick, extract]);
 
   /* 字幕侧栏跟随当前句 */
   useEffect(() => {
@@ -296,18 +524,40 @@ export default function MediaPage() {
   /* ── 打开 / 返回 / 删除 ──────────────────────────────────────────────── */
 
   const openItem = useCallback(async (item: MediaItem) => {
-    const fresh = (await getMediaItem(item.id)) ?? item;
-    pendingSeek.current = fresh.progress?.currentTime ?? 0;
+    let fresh = (await getMediaItem(item.id)) ?? item;
+    const d = desktopMedia();
+    if (d && fresh.videoPath && !fresh.probe) {
+      try {
+        const pr = await d.probe(fresh.videoPath);
+        if (pr.ok && pr.probe) {
+          await patchMediaItem(fresh.id, { probe: pr.probe, duration: pr.probe.duration });
+          fresh = { ...fresh, probe: pr.probe, duration: pr.probe.duration };
+        } else if (pr.error?.includes('缺少 ffmpeg')) {
+          setFfmpegMissing(true);
+        }
+      } catch {
+        /* 探测失败不阻塞打开 */
+      }
+    }
+    const dur = fresh.probe?.duration ?? fresh.duration;
+    // 续播：取 DB 与本地镜像中较新的一份，并按当前时长夹取
+    const prog = await readMediaProgress(fresh.id, dur);
+    pendingSeek.current = prog?.currentTime ?? 0;
+    timeRef.current = { t: 0, d: dur ?? 0 };
     setActive(fresh);
     setSelected(null);
+    setSubPick(null);
+    setExtract(null);
     setToast(null);
   }, []);
 
-  const goBack = useCallback(() => {
-    saveNow();
+  const goBack = useCallback(async () => {
+    await saveNow();
     player.pause();
     setActive(null);
     setSelected(null);
+    setSubPick(null);
+    setExtract(null);
     void refreshList();
   }, [refreshList, saveNow]);
 
@@ -328,46 +578,179 @@ export default function MediaPage() {
     [refreshList],
   );
 
+  /* ── 内嵌字幕提取（导入 / 播放中共用） ───────────────────────────────── */
+
+  const runExtract = useCallback(async (filePath: string, selected: number[]): Promise<{ cues: MediaCue[]; label: string }> => {
+    const d = desktopMedia();
+    if (!d) throw new Error('仅桌面版支持内嵌字幕提取');
+    const tracks: MediaCue[][] = [];
+    for (const idx of selected) {
+      const r = await d.extractSubtitle(filePath, idx);
+      if (!r.ok || !r.content) throw new Error(r.error ?? '提取内嵌字幕失败');
+      tracks.push(parseSubtitles(r.content, ''));
+    }
+    const combined = combineTracks(tracks);
+    if (combined.length === 0) throw new Error('没有提取到字幕内容');
+    return { cues: combined, label: `内嵌字幕（${selected.length} 轨）` };
+  }, []);
+
   /* ── 导入 ────────────────────────────────────────────────────────────── */
+
+  const pickExternalSubtitle = useCallback(async (): Promise<{ name: string; path: string; parsed: MediaCue[] } | null> => {
+    const d = desktopMedia();
+    if (!d) return null;
+    const sub = await d.pickSubtitle();
+    if (!sub) return null;
+    const read = await d.readSubtitle(sub.path);
+    if (!read.ok || !read.content) {
+      setToast(read.error ?? '读取字幕失败');
+      return null;
+    }
+    try {
+      return { name: sub.name, path: sub.path, parsed: parseSubtitles(read.content, sub.name) };
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : '字幕解析失败');
+      return null;
+    }
+  }, []);
+
+  const finishDesktopImport = useCallback(
+    async (
+      picked: { path: string; name: string },
+      probe: MediaProbe | undefined,
+      parsed: MediaCue[],
+      subtitleName: string,
+      subtitlePath: string | null,
+    ) => {
+      const sourceKey = makeDesktopSourceKey(picked.path);
+      const existing = await findMediaItemByPath(picked.path);
+      if (existing) {
+        // 同一视频重新导入：复用原条目（续播进度保留），只更新字幕/路径
+        const patch: Partial<MediaItem> = {
+          sourceKey,
+          videoPath: picked.path,
+          fileName: picked.name,
+          subtitleName,
+          subtitlePath,
+          cues: parsed,
+          duration: probe?.duration ?? existing.duration,
+        };
+        if (probe) patch.probe = probe;
+        await patchMediaItem(existing.id, patch);
+        await refreshList();
+        const fresh = await getMediaItem(existing.id);
+        if (fresh) await openItem(fresh);
+        setToast(`已更新「${existing.title}」的字幕（续播进度保留）`);
+        return;
+      }
+      let id = await pickStableMediaId(sourceKey);
+      if (!id) id = makeMediaId();
+      const item: MediaItem = {
+        id,
+        sourceKey,
+        title: stripExt(picked.name),
+        fileName: picked.name,
+        videoPath: picked.path,
+        subtitleName,
+        subtitlePath,
+        probe,
+        duration: probe?.duration,
+        cues: parsed,
+        createdAt: Date.now(),
+      };
+      await saveMediaItem(item);
+      await refreshList();
+      await openItem(item);
+      setToast(`已导入「${item.title}」，共 ${parsed.length} 条字幕`);
+    },
+    [openItem, refreshList],
+  );
 
   const importDesktop = useCallback(async () => {
     const d = desktopMedia();
     if (!d) return;
     const picked = await d.pickVideo();
     if (!picked) return;
-    const sub = await d.pickSubtitle();
-    if (!sub) {
-      setToast('已取消：看剧学习需要字幕文件（SRT / VTT / ASS）');
+    let probe: MediaProbe | undefined;
+    const pr = await d.probe(picked.path);
+    if (pr.ok && pr.probe) {
+      probe = pr.probe;
+    } else if (pr.error?.includes('缺少 ffmpeg')) {
+      setFfmpegMissing(true);
+    }
+    const textStreams = (probe?.subtitles ?? []).filter((s) => s.text);
+    const graphicCount = (probe?.subtitles ?? []).filter((s) => !s.text).length;
+    if (textStreams.length > 0) {
+      // 有内嵌文字字幕轨：让用户勾选要提取的字幕轨
+      setSubPick({
+        filePath: picked.path,
+        fileName: picked.name,
+        probe,
+        streams: textStreams,
+        graphicCount,
+        selected: defaultSelectedStreams(textStreams),
+      });
       return;
     }
-    const read = await d.readSubtitle(sub.path);
-    if (!read.ok || !read.content) {
-      setToast(read.error ?? '读取字幕失败');
+    // 没有文字字幕轨（或探测不到）：走外部字幕文件
+    const ext = await pickExternalSubtitle();
+    if (!ext) {
+      setToast('已取消：看剧学习需要字幕文件（SRT / VTT / ASS），或者带内嵌文字字幕的视频');
       return;
     }
-    let parsed: MediaCue[];
+    await finishDesktopImport(picked, probe, ext.parsed, ext.name, ext.path);
+    if (graphicCount > 0) {
+      setToast('该视频只带图形字幕（PGS/DVD），提取不成文字，已使用外部字幕文件');
+    }
+  }, [finishDesktopImport, pickExternalSubtitle]);
+
+  const confirmEmbeddedImport = useCallback(async () => {
+    const sp = subPick;
+    if (!sp || importing) return;
+    if (sp.selected.length === 0) {
+      setToast('请至少勾选一条字幕轨');
+      return;
+    }
+    setImporting(true);
     try {
-      parsed = parseSubtitles(read.content, sub.name);
+      const r = await runExtract(sp.filePath, sp.selected);
+      await finishDesktopImport(
+        { path: sp.filePath, name: sp.fileName },
+        sp.probe,
+        r.cues,
+        r.label,
+        null,
+      );
     } catch (err) {
-      setToast(err instanceof Error ? err.message : '字幕解析失败');
+      setToast(err instanceof Error ? err.message : '提取字幕失败');
+    } finally {
+      setImporting(false);
+      setSubPick(null);
+    }
+  }, [finishDesktopImport, importing, runExtract, subPick]);
+
+  const chooseExternalFromPicker = useCallback(async () => {
+    const sp = subPick;
+    if (!sp || importing) return;
+    const ext = await pickExternalSubtitle();
+    if (!ext) {
+      setToast('已取消：请重新选择字幕文件');
       return;
     }
-    const item: MediaItem = {
-      id: makeMediaId(),
-      title: stripExt(picked.name),
-      fileName: picked.name,
-      videoPath: picked.path,
-      subtitleName: sub.name,
-      subtitlePath: sub.path,
-      cues: parsed,
-      createdAt: Date.now(),
-    };
-    await saveMediaItem(item);
-    await refreshList();
-    pendingSeek.current = 0;
-    setActive(item);
-    setToast(`已导入「${item.title}」，共 ${parsed.length} 条字幕`);
-  }, [refreshList]);
+    setImporting(true);
+    try {
+      await finishDesktopImport(
+        { path: sp.filePath, name: sp.fileName },
+        sp.probe,
+        ext.parsed,
+        ext.name,
+        ext.path,
+      );
+    } finally {
+      setImporting(false);
+      setSubPick(null);
+    }
+  }, [finishDesktopImport, importing, pickExternalSubtitle, subPick]);
 
   const startImport = useCallback(() => {
     if (desktopMedia()) {
@@ -400,40 +783,75 @@ export default function MediaPage() {
         setToast(err instanceof Error ? err.message : '字幕解析失败');
         return;
       }
-      const item: MediaItem = {
-        id: makeMediaId(),
-        title: stripExt(vf.name),
-        fileName: vf.name,
-        videoPath: null,
-        subtitleName: subFile.name,
-        subtitlePath: null,
-        cues: parsed,
-        createdAt: Date.now(),
-      };
-      await saveMediaItem(item);
-      const url = setSessionVideo(item.id, vf);
+      const sourceKey = makeWebSourceKey({ name: vf.name, size: vf.size, lastModified: vf.lastModified });
+      const existing = await findMediaItemByWebFile(vf);
+      let item: MediaItem;
+      if (existing) {
+        // 同一个文件重新导入：复用原条目（续播进度保留）
+        await patchMediaItem(existing.id, {
+          sourceKey,
+          fileName: vf.name,
+          subtitleName: subFile.name,
+          subtitlePath: null,
+          cues: parsed,
+          videoPath: null,
+        });
+        item = (await getMediaItem(existing.id)) ?? {
+          ...existing,
+          sourceKey,
+          subtitleName: subFile.name,
+          cues: parsed,
+        };
+        setSessionVideo(item.id, vf);
+        setToast(`已更新「${item.title}」的字幕（续播进度保留）`);
+      } else {
+        item = {
+          id: makeMediaId(),
+          sourceKey,
+          title: stripExt(vf.name),
+          fileName: vf.name,
+          videoPath: null,
+          subtitleName: subFile.name,
+          subtitlePath: null,
+          cues: parsed,
+          createdAt: Date.now(),
+        };
+        await saveMediaItem(item);
+        setSessionVideo(item.id, vf);
+        setToast(`已导入「${item.title}」，共 ${parsed.length} 条字幕`);
+      }
       await refreshList();
-      pendingSeek.current = 0;
-      setActive(item);
-      setVideoUrl(url);
-      setVideoMissing(false);
-      setToast(`已导入「${item.title}」，共 ${parsed.length} 条字幕`);
+      await openItem(item);
     },
-    [refreshList],
+    [openItem, refreshList],
   );
 
-  /** 找不到文件时重新选视频（桌面端写完路径；Web 端换 blob） */
+  /** 找不到文件时重新选视频（桌面端写完路径并重探测；Web 端换 blob） */
   const repickVideo = useCallback(async () => {
     if (!active) return;
     const d = desktopMedia();
     if (d) {
       const picked = await d.pickVideo();
       if (!picked) return;
-      const updated: MediaItem = { ...active, videoPath: picked.path, fileName: picked.name };
-      await saveMediaItem(updated);
-      setActive(updated);
+      let probe = active.probe;
+      try {
+        const pr = await d.probe(picked.path);
+        if (pr.ok && pr.probe) probe = pr.probe;
+        else if (pr.error?.includes('缺少 ffmpeg')) setFfmpegMissing(true);
+      } catch {
+        /* 探测失败保留旧信息 */
+      }
+      const patch: Partial<MediaItem> = {
+        sourceKey: makeDesktopSourceKey(picked.path),
+        videoPath: picked.path,
+        fileName: picked.name,
+        duration: probe?.duration ?? active.duration,
+      };
+      if (probe) patch.probe = probe;
+      await patchMediaItem(active.id, patch);
+      setActive((prev) => (prev ? { ...prev, ...patch } : prev));
       setVideoMissing(false);
-      setVideoUrl(picked.url);
+      setPrepNonce((n) => n + 1);
       await refreshList();
       return;
     }
@@ -441,17 +859,111 @@ export default function MediaPage() {
   }, [active, refreshList]);
 
   const onWebReselect = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => {
+    async (e: ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       e.target.value = '';
       if (!file || !active) return;
       const url = setSessionVideo(active.id, file);
+      const sourceKey = makeWebSourceKey({ name: file.name, size: file.size, lastModified: file.lastModified });
+      await patchMediaItem(active.id, { sourceKey, fileName: file.name });
+      setActive((prev) => (prev ? { ...prev, sourceKey, fileName: file.name } : prev));
       setVideoUrl(url);
       setVideoMissing(false);
       setToast('已重新关联视频文件（仅本次会话有效）');
     },
     [active],
   );
+
+  /* ── 播放中：提取内嵌字幕 / 换外部字幕 / 取消转码 ────────────────────── */
+
+  const openExtractDialog = useCallback(async () => {
+    if (!active) return;
+    const d = desktopMedia();
+    if (!d) return;
+    let probe = active.probe;
+    if (!probe) {
+      if (!active.videoPath) {
+        setToast('找不到原视频文件，无法提取内嵌字幕');
+        return;
+      }
+      const pr = await d.probe(active.videoPath);
+      if (!pr.ok || !pr.probe) {
+        if (pr.error?.includes('缺少 ffmpeg')) setFfmpegMissing(true);
+        setToast(pr.error ?? '无法探测视频');
+        return;
+      }
+      const freshProbe = pr.probe;
+      probe = freshProbe;
+      await patchMediaItem(active.id, { probe: freshProbe, duration: freshProbe.duration });
+      setActive((prev) =>
+        prev && prev.id === active.id ? { ...prev, probe: freshProbe, duration: freshProbe.duration } : prev,
+      );
+    }
+    const streams = (probe?.subtitles ?? []).filter((s) => s.text);
+    const graphicCount = (probe?.subtitles ?? []).length - streams.length;
+    if (streams.length === 0) {
+      setToast(graphicCount > 0 ? '该视频只有图形字幕（PGS/DVD），无法提取成文字' : '该视频没有内嵌字幕轨');
+      return;
+    }
+    setExtract({ streams, graphicCount, selected: defaultSelectedStreams(streams) });
+  }, [active]);
+
+  const confirmExtract = useCallback(async () => {
+    const ex = extract;
+    if (!ex || !active || !active.videoPath || extracting) return;
+    if (ex.selected.length === 0) {
+      setToast('请至少勾选一条字幕轨');
+      return;
+    }
+    setExtracting(true);
+    try {
+      const r = await runExtract(active.videoPath, ex.selected);
+      await patchMediaItem(active.id, { cues: r.cues, subtitleName: r.label, subtitlePath: null });
+      setActive((prev) =>
+        prev && prev.id === active.id ? { ...prev, cues: r.cues, subtitleName: r.label, subtitlePath: null } : prev,
+      );
+      setExtract(null);
+      setSelected(null);
+      setToast(`已提取 ${r.cues.length} 条内嵌字幕`);
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : '提取字幕失败');
+    } finally {
+      setExtracting(false);
+    }
+  }, [active, extract, extracting, runExtract]);
+
+  const changeExternalSubtitle = useCallback(async () => {
+    if (!active) return;
+    const ext = await pickExternalSubtitle();
+    if (!ext) return;
+    await patchMediaItem(active.id, { cues: ext.parsed, subtitleName: ext.name, subtitlePath: ext.path });
+    setActive((prev) =>
+      prev && prev.id === active.id ? { ...prev, cues: ext.parsed, subtitleName: ext.name, subtitlePath: ext.path } : prev,
+    );
+    setSelected(null);
+    setToast(`已换用外部字幕「${ext.name}」，共 ${ext.parsed.length} 条`);
+  }, [active, pickExternalSubtitle]);
+
+  const cancelPrep = useCallback(() => {
+    const jobId = prep?.jobId;
+    if (!jobId) return;
+    void desktopMedia()?.cancelJob(jobId);
+  }, [prep]);
+
+  const onClearCache = useCallback(async () => {
+    const d = desktopMedia();
+    if (!d) return;
+    if (
+      !window.confirm(
+        '清空转码缓存？已缓存的可播放副本会被删除，下次播放这些视频时需要重新转码（原视频文件不受影响）。',
+      )
+    ) {
+      return;
+    }
+    const r = await d.clearCache();
+    await refreshCache();
+    setToast(r.ok ? `已清空缓存：${r.removed} 个文件，释放 ${formatBytes(r.bytes)}` : '清空缓存失败');
+  }, [refreshCache]);
 
   /* ── 点词 / 生词 / 收藏 ─────────────────────────────────────────────── */
 
@@ -496,13 +1008,15 @@ export default function MediaPage() {
   const showEn = subtitleLang !== 'zh';
   const showZh = subtitleLang !== 'en';
 
+  const prepBusy = prep?.phase === 'preparing' || prep?.phase === 'transcoding';
+
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8">
       <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold text-ink">看剧学习</h1>
           <p className="mt-1 text-sm text-muted">
-            本地美剧 + 字幕（SRT / VTT / ASS，双语最佳）：点台词里的词查释义、加生词、收藏好句
+            本地美剧 + 字幕：点台词里的词查释义、加生词、收藏好句；mp4/webm/mov/mkv/avi 等常见格式自动适配播放，记住看到哪儿
           </p>
         </div>
         <button type="button" onClick={startImport} className="tf-btn tf-btn-primary px-3 py-1.5 text-sm">
@@ -514,7 +1028,7 @@ export default function MediaPage() {
       <input
         ref={videoInputRef}
         type="file"
-        accept="video/*,.mkv,.mp4,.webm,.mov,.m4v"
+        accept="video/*,.mkv,.mp4,.webm,.mov,.m4v,.avi,.ts"
         className="hidden"
         onChange={onWebVideoPicked}
       />
@@ -528,9 +1042,9 @@ export default function MediaPage() {
       <input
         ref={reselectInputRef}
         type="file"
-        accept="video/*,.mkv,.mp4,.webm,.mov,.m4v"
+        accept="video/*,.mkv,.mp4,.webm,.mov,.m4v,.avi,.ts"
         className="hidden"
-        onChange={onWebReselect}
+        onChange={(e) => void onWebReselect(e)}
       />
 
       {toast && (
@@ -544,105 +1058,181 @@ export default function MediaPage() {
 
       {!active ? (
         /* ── 剧集列表 ── */
-        items === null ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-28" />
-            ))}
-          </div>
-        ) : items.length === 0 ? (
-          <EmptyState
-            icon={<span className="text-4xl">🎬</span>}
-            title="还没有剧集"
-            hint={
-              desktop
-                ? '点右上角「导入剧集」，选一个本地视频（mp4 / webm / mov / mkv…）和它的字幕文件（SRT / VTT / ASS，最好带中文译文）。'
-                : '点右上角「导入剧集」，选一个本地视频和它的字幕文件（SRT / VTT / ASS）。浏览器版不保存视频文件，每次打开页面需要重新选择视频；字幕文本会保存。'
-            }
-            action={
-              <button type="button" onClick={startImport} className="tf-btn tf-btn-primary px-3 py-1.5 text-sm">
-                ＋ 导入剧集
-              </button>
-            }
-          />
-        ) : (
-          <>
-            <div className="mb-3 text-[11px] text-muted">
-              共 {items.length} 集 · 查过的词会进入自定义词库「看剧生词」，收藏的台词会进入自定义文章「看剧收藏」
-              {desktop ? '' : ' · 浏览器版每次打开需重新选择视频文件'}
+        <>
+          {desktop && ffmpegMissing && (
+            <div className="mb-3 rounded-lg border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-xs text-muted">
+              未找到 ffmpeg 组件：多格式转码与内嵌字幕提取暂不可用（开发环境可运行 <code>npm run fetch:ffmpeg</code>；安装版自带）。
             </div>
+          )}
+          {items === null ? (
             <div className="grid gap-3 sm:grid-cols-2">
-              {items.map((it) => {
-                const pct =
-                  it.progress && it.duration && it.duration > 0
-                    ? Math.min(100, (it.progress.currentTime / it.duration) * 100)
-                    : 0;
-                return (
-                  <div key={it.id} className="tf-card p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-medium text-ink" title={it.title}>
-                          {it.title}
-                        </div>
-                        <div className="mt-0.5 truncate text-[11px] text-muted">
-                          {it.subtitleName ?? '无字幕'} · {it.cues.length} 条字幕
-                        </div>
-                      </div>
-                      {!desktop && !getSessionVideo(it.id) && <Chip tone="warn">需重选视频</Chip>}
-                    </div>
-                    <Progress value={pct} className="mt-3" />
-                    <div className="mt-3 flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-muted">
-                        {it.progress?.currentTime
-                          ? `上次看到 ${formatClock(it.progress.currentTime)}`
-                          : '还没有开始'}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => void openItem(it)}
-                          className="tf-btn px-2.5 py-1 text-xs"
-                        >
-                          继续播放
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void removeItem(it)}
-                          className="rounded-md p-1.5 text-muted hover:text-error"
-                          title="删除这一集"
-                          aria-label={`删除 ${it.title}`}
-                        >
-                          <IconTrash width={14} height={14} />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-28" />
+              ))}
             </div>
-          </>
-        )
+          ) : items.length === 0 ? (
+            <EmptyState
+              icon={<span className="text-4xl">🎬</span>}
+              title="还没有剧集"
+              hint={
+                desktop
+                  ? '点右上角「导入剧集」，选一个本地视频（mp4 / webm / mov / mkv / avi…）。带内嵌字幕的视频可以直接勾选提取；否则选它的字幕文件（SRT / VTT / ASS，最好带中文译文）。视频不会复制进应用，只记住路径和播放进度。'
+                  : '点右上角「导入剧集」，选一个本地视频和它的字幕文件（SRT / VTT / ASS）。浏览器版不保存视频文件，每次打开页面需要重新选择视频；字幕文本和播放进度会保存。'
+              }
+              action={
+                <button type="button" onClick={startImport} className="tf-btn tf-btn-primary px-3 py-1.5 text-sm">
+                  ＋ 导入剧集
+                </button>
+              }
+            />
+          ) : (
+            <>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+                <span>
+                  共 {items.length} 集 · 查过的词会进入自定义词库「看剧生词」，收藏的台词会进入自定义文章「看剧收藏」
+                  {desktop ? '' : ' · 浏览器版每次打开需重新选择视频文件'}
+                </span>
+                {desktop && cache && (cache.files > 0 || cache.bytes > 0) && (
+                  <span className="flex items-center gap-2">
+                    转码缓存：{formatBytes(cache.bytes)}（{cache.files} 个文件）
+                    <button type="button" onClick={() => void onClearCache()} className="text-accent hover:underline">
+                      清空缓存
+                    </button>
+                  </span>
+                )}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {items.map((it) => {
+                  const pct =
+                    it.progress && it.duration && it.duration > 0
+                      ? Math.min(100, (it.progress.currentTime / it.duration) * 100)
+                      : 0;
+                  return (
+                    <div key={it.id} className="tf-card p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-medium text-ink" title={it.title}>
+                            {it.title}
+                          </div>
+                          <div className="mt-0.5 truncate text-[11px] text-muted">
+                            {it.subtitleName ?? '无字幕'} · {it.cues.length} 条字幕
+                          </div>
+                        </div>
+                        {!desktop && !getSessionVideo(it.id) && <Chip tone="warn">需重选视频</Chip>}
+                      </div>
+                      <Progress value={pct} className="mt-3" />
+                      <div className="mt-3 flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-muted">
+                          {it.progress?.currentTime
+                            ? `上次看到 ${formatClock(it.progress.currentTime)}`
+                            : '还没有开始'}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void openItem(it)}
+                            className="tf-btn px-2.5 py-1 text-xs"
+                          >
+                            {it.progress?.currentTime ? '继续播放' : '开始播放'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void removeItem(it)}
+                            className="rounded-md p-1.5 text-muted hover:text-error"
+                            title="删除这一集"
+                            aria-label={`删除 ${it.title}`}
+                          >
+                            <IconTrash width={14} height={14} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </>
       ) : (
         /* ── 播放器 ── */
         <div>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              <button type="button" onClick={goBack} className="tf-btn shrink-0 px-2 py-1 text-xs">
+              <button type="button" onClick={() => void goBack()} className="tf-btn shrink-0 px-2 py-1 text-xs">
                 ← 剧集列表
               </button>
               <h1 className="truncate text-lg font-semibold text-ink" title={active.title}>
                 {active.title}
               </h1>
             </div>
-            <span className="text-[11px] text-muted">
-              {active.cues.length} 条字幕 · 字幕：{active.subtitleName ?? '—'}
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {desktop && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void openExtractDialog()}
+                    className="tf-btn px-2 py-1 text-[11px]"
+                    title="从视频内嵌的字幕轨里提取文字字幕（替换当前字幕，进度不受影响）"
+                  >
+                    提取内嵌字幕
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void changeExternalSubtitle()}
+                    className="tf-btn px-2 py-1 text-[11px]"
+                    title="改用外部的 SRT / VTT / ASS 字幕文件（替换当前字幕，进度不受影响）"
+                  >
+                    换外部字幕
+                  </button>
+                </>
+              )}
+              <span className="text-[11px] text-muted">
+                {active.cues.length} 条字幕 · 字幕：{active.subtitleName ?? '—'}
+              </span>
+            </div>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
             {/* 左列：视频 + 当前字幕 + 控件 + 点词卡 */}
             <div className="min-w-0">
-              {videoMissing ? (
+              {prep?.phase === 'error' ? (
+                <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-line bg-surface2 px-6 text-center">
+                  <div className="text-sm text-ink">无法播放这个视频</div>
+                  <div className="max-w-md break-all text-xs text-muted">{prep.error}</div>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPrepNonce((n) => n + 1)}
+                      className="tf-btn tf-btn-primary px-3 py-1.5 text-sm"
+                    >
+                      重试
+                    </button>
+                    <button type="button" onClick={() => void repickVideo()} className="tf-btn px-3 py-1.5 text-sm">
+                      重新选择视频
+                    </button>
+                  </div>
+                </div>
+              ) : prep?.phase === 'transcoding' ? (
+                <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-line bg-surface2 px-6 text-center">
+                  <div className="text-sm text-ink">
+                    {prep.mode === 'remux'
+                      ? '正在转换封装（不重新编码，稍等片刻）…'
+                      : '正在转码为可播放格式（H.264 / AAC MP4）…'}
+                  </div>
+                  <div className="w-64 max-w-full">
+                    <Progress value={Math.round((prep.progress ?? 0) * 100)} />
+                  </div>
+                  <div className="tf-mono text-[11px] text-muted">
+                    {Math.round((prep.progress ?? 0) * 100)}%{prep.speed ? ` · ${prep.speed}` : ''}
+                  </div>
+                  <div className="max-w-md text-[11px] text-muted">
+                    首次播放这类格式需要转码，完成后会缓存；可以取消，也可以返回列表——转码在后台继续。
+                  </div>
+                  <button type="button" onClick={cancelPrep} className="tf-btn px-3 py-1.5 text-xs">
+                    取消转码
+                  </button>
+                </div>
+              ) : videoMissing ? (
                 <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-line bg-surface2 px-6 text-center">
                   <div className="text-sm text-ink">找不到视频文件</div>
                   <div className="max-w-sm break-all text-xs text-muted">
@@ -670,39 +1260,70 @@ export default function MediaPage() {
                   onLoadedMetadata={(e) => {
                     player.syncFromVideo();
                     const v = e.currentTarget;
+                    const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
                     const seekTo = pendingSeek.current;
                     pendingSeek.current = null;
-                    if (seekTo != null && seekTo > 0.1) {
+                    const clamped = clampMediaTime(seekTo ?? 0, dur > 0 ? dur : undefined);
+                    timeRef.current = { t: clamped, d: dur };
+                    if (clamped > 0.5) {
                       try {
-                        v.currentTime = seekTo;
+                        v.currentTime = clamped;
                       } catch {
                         /* 元数据未就绪：忽略 */
                       }
                     }
+                    if (dur > 0 && active && Math.abs((active.duration ?? 0) - dur) > 0.5) {
+                      void patchMediaItem(active.id, { duration: dur });
+                      setActive((prev) => (prev && prev.id === active.id ? { ...prev, duration: dur } : prev));
+                    }
                   }}
                   onTimeUpdate={(e) => {
+                    const v = e.currentTarget;
+                    timeRef.current = {
+                      t: v.currentTime,
+                      d: Number.isFinite(v.duration) && v.duration > 0 ? v.duration : timeRef.current.d,
+                    };
                     player.syncFromVideo();
                     if (loopCueRef.current) {
                       const cur = currentCueRef.current;
-                      if (cur && e.currentTarget.currentTime >= cur.end - 0.03) {
-                        e.currentTarget.currentTime = cur.start;
+                      if (cur && v.currentTime >= cur.end - 0.03) {
+                        v.currentTime = cur.start;
                       }
                     }
                   }}
+                  onSeeked={(e) => {
+                    const v = e.currentTarget;
+                    timeRef.current = {
+                      t: v.currentTime,
+                      d: Number.isFinite(v.duration) && v.duration > 0 ? v.duration : timeRef.current.d,
+                    };
+                  }}
                   onPlay={() => player.syncFromVideo()}
-                  onPause={() => {
+                  onPause={(e) => {
+                    const v = e.currentTarget;
+                    timeRef.current = {
+                      t: v.currentTime,
+                      d: Number.isFinite(v.duration) && v.duration > 0 ? v.duration : timeRef.current.d,
+                    };
                     player.syncFromVideo();
-                    saveNow();
+                    void saveNow();
                   }}
-                  onEnded={() => {
+                  onEnded={(e) => {
+                    const v = e.currentTarget;
+                    timeRef.current = {
+                      t: v.currentTime,
+                      d: Number.isFinite(v.duration) && v.duration > 0 ? v.duration : timeRef.current.d,
+                    };
                     player.syncFromVideo();
-                    saveNow();
+                    void saveNow();
                   }}
-                  onError={() => setVideoMissing(true)}
+                  onError={() =>
+                    setPrep({ phase: 'error', progress: 0, error: '无法播放该视频（可能是编码不受支持或文件损坏）' })
+                  }
                 />
               ) : (
                 <div className="flex aspect-video w-full items-center justify-center rounded-xl bg-surface2 text-xs text-muted">
-                  正在准备视频…
+                  {prepBusy ? '正在准备视频…' : '正在准备视频…'}
                 </div>
               )}
 
@@ -904,6 +1525,7 @@ export default function MediaPage() {
 
               <div className="mt-3 text-[11px] text-muted">
                 快捷键：空格 播放/暂停 · ←/→ 5 秒 · Shift+←/→ 1 秒 · L 循环 · M 静音 · 点字幕时间可跳到该句
+                {desktop ? ' · 退出/切到后台/暂停时会自动保存看到哪儿' : ''}
               </div>
             </div>
 
@@ -972,6 +1594,160 @@ export default function MediaPage() {
                 })}
               </div>
             </aside>
+          </div>
+        </div>
+      )}
+
+      {/* ── 弹窗：导入时选择内嵌字幕轨 ── */}
+      {subPick && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="选择内嵌字幕"
+        >
+          <div className="w-full max-w-lg rounded-xl border border-line bg-surface p-4 shadow-xl">
+            <div className="text-sm font-semibold text-ink">发现内嵌字幕</div>
+            <div className="mt-1 text-xs leading-relaxed text-muted">
+              「{subPick.fileName}」带 {subPick.streams.length} 条文字字幕轨。勾选要提取的轨（选一条英文 + 一条中文会自动合并成双语字幕）：
+            </div>
+            <div className="mt-3 max-h-64 space-y-1.5 overflow-y-auto">
+              {subPick.streams.map((s) => {
+                const checked = subPick.selected.includes(s.index);
+                return (
+                  <label
+                    key={s.index}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-xs hover:bg-surface2"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setSubPick((p) =>
+                          p
+                            ? {
+                                ...p,
+                                selected: p.selected.includes(s.index)
+                                  ? p.selected.filter((x) => x !== s.index)
+                                  : [...p.selected, s.index],
+                              }
+                            : p,
+                        )
+                      }
+                      className="accent-accent"
+                    />
+                    <span className="min-w-0 flex-1 break-words text-ink">{streamLabel(s)}</span>
+                    {s.isDefault && (
+                      <span className="shrink-0 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] text-accent">默认</span>
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+            {subPick.graphicCount > 0 && (
+              <div className="mt-2 text-[11px] text-muted">
+                另有 {subPick.graphicCount} 条图形字幕（PGS/DVD），无法提取成文字。
+              </div>
+            )}
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setSubPick(null)}
+                disabled={importing}
+                className="tf-btn px-3 py-1.5 text-xs"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => void chooseExternalFromPicker()}
+                disabled={importing}
+                className="tf-btn px-3 py-1.5 text-xs"
+              >
+                改选外部字幕文件…
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmEmbeddedImport()}
+                disabled={importing || subPick.selected.length === 0}
+                className="tf-btn tf-btn-primary px-3 py-1.5 text-xs"
+              >
+                {importing ? '正在提取…' : '提取所选并导入'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── 弹窗：播放中提取内嵌字幕 ── */}
+      {extract && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="提取内嵌字幕"
+        >
+          <div className="w-full max-w-lg rounded-xl border border-line bg-surface p-4 shadow-xl">
+            <div className="text-sm font-semibold text-ink">提取内嵌字幕</div>
+            <div className="mt-1 text-xs leading-relaxed text-muted">
+              从视频里提取文字字幕并替换当前字幕（播放进度不受影响）。勾选一条英文 + 一条中文会自动合并成双语字幕：
+            </div>
+            <div className="mt-3 max-h-64 space-y-1.5 overflow-y-auto">
+              {extract.streams.map((s) => {
+                const checked = extract.selected.includes(s.index);
+                return (
+                  <label
+                    key={s.index}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-xs hover:bg-surface2"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setExtract((p) =>
+                          p
+                            ? {
+                                ...p,
+                                selected: p.selected.includes(s.index)
+                                  ? p.selected.filter((x) => x !== s.index)
+                                  : [...p.selected, s.index],
+                              }
+                            : p,
+                        )
+                      }
+                      className="accent-accent"
+                    />
+                    <span className="min-w-0 flex-1 break-words text-ink">{streamLabel(s)}</span>
+                    {s.isDefault && (
+                      <span className="shrink-0 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] text-accent">默认</span>
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+            {extract.graphicCount > 0 && (
+              <div className="mt-2 text-[11px] text-muted">
+                另有 {extract.graphicCount} 条图形字幕（PGS/DVD），无法提取成文字。
+              </div>
+            )}
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setExtract(null)}
+                disabled={extracting}
+                className="tf-btn px-3 py-1.5 text-xs"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmExtract()}
+                disabled={extracting || extract.selected.length === 0}
+                className="tf-btn tf-btn-primary px-3 py-1.5 text-xs"
+              >
+                {extracting ? '正在提取…' : '提取并替换字幕'}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -21,6 +21,7 @@ const { spawn } = require('node:child_process');
 const { Readable } = require('node:stream');
 const path = require('node:path');
 const fs = require('node:fs');
+const mediaTools = require('./media-tools.cjs');
 
 const isDev = !app.isPackaged && process.env.NODE_ENV !== 'production';
 const DEV_URL = process.env.VITE_DEV_SERVER_URL || 'http://127.0.0.1:5173';
@@ -165,6 +166,7 @@ let mediaTokenSeq = 0;
 
 const MEDIA_EXTENSIONS = new Set([
   '.mp4', '.m4v', '.webm', '.mov', '.mkv', '.avi',
+  '.flv', '.ts', '.mpg', '.mpeg', '.wmv', '.ogv',
   '.mp3', '.m4a', '.aac', '.wav', '.flac', '.ogg',
 ]);
 const SUBTITLE_EXTENSIONS = new Set(['.srt', '.vtt', '.ass', '.ssa']);
@@ -176,6 +178,12 @@ const MEDIA_MIME = {
   '.mov': 'video/quicktime',
   '.mkv': 'video/x-matroska',
   '.avi': 'video/x-msvideo',
+  '.flv': 'video/x-flv',
+  '.ts': 'video/mp2t',
+  '.mpg': 'video/mpeg',
+  '.mpeg': 'video/mpeg',
+  '.wmv': 'video/x-ms-wmv',
+  '.ogv': 'video/ogg',
   '.mp3': 'audio/mpeg',
   '.m4a': 'audio/mp4',
   '.aac': 'audio/aac',
@@ -475,7 +483,7 @@ ipcMain.handle('englishmate:media-pick-video', async () => {
     title: '选择视频文件',
     properties: ['openFile'],
     filters: [
-      { name: '视频文件', extensions: ['mp4', 'm4v', 'webm', 'mov', 'mkv', 'avi'] },
+      { name: '视频文件', extensions: ['mp4', 'm4v', 'webm', 'mov', 'mkv', 'avi', 'ts', 'flv', 'mpg', 'mpeg', 'wmv', 'ogv'] },
       { name: '所有文件', extensions: ['*'] },
     ],
   });
@@ -529,6 +537,161 @@ ipcMain.handle('englishmate:media-register', async (_e, filePath) => {
   } catch (err) {
     return { ok: false, error: err?.message || '登记失败' };
   }
+});
+
+/* ── 看剧学习：ffmpeg 探测 / 内嵌字幕提取 / 多格式转码 ──────────────────── */
+
+function mediaCacheDir() {
+  return path.join(userDataDir || app.getPath('userData'), 'media-cache');
+}
+
+/** 解析 ffmpeg 工具（懒加载 + 缓存）；找不到返回 null */
+let mediaFfmpegResolved = false;
+let mediaFfmpegPaths = null;
+function getMediaFfmpeg() {
+  if (!mediaFfmpegResolved) {
+    mediaFfmpegResolved = true;
+    try {
+      mediaFfmpegPaths = mediaTools.resolveFfmpegPaths(process.resourcesPath);
+    } catch {
+      mediaFfmpegPaths = null;
+    }
+  }
+  return mediaFfmpegPaths;
+}
+
+const FFMPEG_MISSING_ERROR = '缺少 ffmpeg 组件：桌面版安装包自带 resources/ffmpeg；开发环境请运行 npm run fetch:ffmpeg';
+
+/** 转码任务管理器（懒加载单例） */
+let mediaManager = null;
+function getMediaManager() {
+  if (mediaManager) return mediaManager;
+  const ff = getMediaFfmpeg();
+  if (!ff) return null;
+  mediaManager = new mediaTools.MediaJobManager({
+    ffmpeg: ff.ffmpeg,
+    ffprobe: ff.ffprobe,
+    cacheDir: mediaCacheDir(),
+    origin: APP_ORIGIN,
+    registerPath: registerMediaPath,
+    onEvent: (ev) => {
+      try {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('englishmate:media-job', ev);
+        }
+      } catch {
+        /* 窗口已关闭，忽略 */
+      }
+    },
+  });
+  return mediaManager;
+}
+
+ipcMain.handle('englishmate:media-probe', async (_e, filePath) => {
+  const ff = getMediaFfmpeg();
+  if (!ff) return { ok: false, error: FFMPEG_MISSING_ERROR };
+  try {
+    const p = path.resolve(String(filePath || ''));
+    const ext = path.extname(p).toLowerCase();
+    if (!MEDIA_EXTENSIONS.has(ext)) return { ok: false, error: '不支持的文件类型' };
+    if (!fs.existsSync(p)) return { ok: false, error: '文件不存在' };
+    return await mediaTools.probeFile(ff.ffprobe, p);
+  } catch (err) {
+    return { ok: false, error: err?.message || '探测失败' };
+  }
+});
+
+ipcMain.handle('englishmate:media-ensure-playable', async (_e, filePath, fileName) => {
+  const ff = getMediaFfmpeg();
+  if (!ff) return { ok: false, error: FFMPEG_MISSING_ERROR };
+  try {
+    const p = path.resolve(String(filePath || ''));
+    const ext = path.extname(p).toLowerCase();
+    if (!MEDIA_EXTENSIONS.has(ext)) return { ok: false, error: '不支持的文件类型' };
+    if (!fs.existsSync(p)) return { ok: false, error: '文件不存在' };
+    const m = getMediaManager();
+    if (!m) return { ok: false, error: FFMPEG_MISSING_ERROR };
+    return await m.ensurePlayable(p, fileName);
+  } catch (err) {
+    return { ok: false, error: err?.message || '准备播放失败' };
+  }
+});
+
+ipcMain.handle('englishmate:media-cancel-job', (_e, jobId) => {
+  const m = getMediaManager();
+  if (!m) return { ok: false, error: '任务管理器未初始化' };
+  return m.cancel(jobId);
+});
+
+ipcMain.handle('englishmate:media-job-status', (_e, jobId) => {
+  const m = getMediaManager();
+  if (!m) return null;
+  return m.status(jobId);
+});
+
+ipcMain.handle('englishmate:media-extract-subtitle', async (_e, filePath, streamIndex) => {
+  const ff = getMediaFfmpeg();
+  if (!ff) return { ok: false, error: FFMPEG_MISSING_ERROR };
+  try {
+    const p = path.resolve(String(filePath || ''));
+    const ext = path.extname(p).toLowerCase();
+    if (!MEDIA_EXTENSIONS.has(ext)) return { ok: false, error: '不支持的文件类型' };
+    if (!fs.existsSync(p)) return { ok: false, error: '文件不存在' };
+    return await mediaTools.extractSubtitle(ff.ffmpeg, p, streamIndex);
+  } catch (err) {
+    return { ok: false, error: err?.message || '提取字幕失败' };
+  }
+});
+
+ipcMain.handle('englishmate:media-cache-info', () => {
+  const m = getMediaManager();
+  if (m) return m.cacheInfo();
+  // ffmpeg 不可用时也照样能统计已有缓存
+  let bytes = 0;
+  let files = 0;
+  try {
+    for (const name of fs.readdirSync(mediaCacheDir())) {
+      const p = path.join(mediaCacheDir(), name);
+      if (!name.endsWith('.mp4')) continue;
+      try {
+        const st = fs.statSync(p);
+        if (st.isFile()) {
+          bytes += st.size;
+          files += 1;
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return { bytes, files };
+});
+
+ipcMain.handle('englishmate:media-clear-cache', () => {
+  const m = getMediaManager();
+  if (m) return m.clearCache();
+  let removed = 0;
+  let bytes = 0;
+  try {
+    for (const name of fs.readdirSync(mediaCacheDir())) {
+      if (!name.endsWith('.mp4') && !name.endsWith('.part')) continue;
+      const p = path.join(mediaCacheDir(), name);
+      try {
+        const st = fs.statSync(p);
+        if (!st.isFile()) continue;
+        fs.unlinkSync(p);
+        removed += 1;
+        bytes += st.size;
+      } catch {
+        /* ignore */
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return { ok: true, removed, bytes };
 });
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -841,6 +1004,11 @@ app.on('will-quit', () => {
       ttsProc.stdin.write('__QUIT__\n');
       ttsProc.kill();
     }
+  } catch {
+    /* 退出阶段不折腾 */
+  }
+  try {
+    if (mediaManager) mediaManager.dispose();
   } catch {
     /* 退出阶段不折腾 */
   }

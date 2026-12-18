@@ -305,3 +305,47 @@ export function formatClock(seconds: number): string {
 export function cueIsBilingual(cue: MediaCue): boolean {
   return Boolean(cue.zh && cue.zh.trim());
 }
+
+/** 两条字幕时间重叠时长（秒） */
+function overlapSeconds(a: MediaCue, b: MediaCue): number {
+  return Math.min(a.end, b.end) - Math.max(a.start, b.start);
+}
+
+/**
+ * 合并两条语言的独立字幕轨为双语字幕：
+ * 英文轨为主（`text`），中文轨按时间重叠配对写入 `zh`；
+ * 未配上的英文句保留、未配上的中文句单独成为一条（text=中文）。
+ * 结果按开始时间排序。
+ */
+export function mergeCueTracks(enCues: MediaCue[], zhCues: MediaCue[]): MediaCue[] {
+  const en = [...enCues].sort((a, b) => a.start - b.start);
+  const zh = [...zhCues].sort((a, b) => a.start - b.start);
+  const usedZh = new Set<number>();
+  const out: MediaCue[] = [];
+  for (const e of en) {
+    // 找与这句英文重叠最多的中文句
+    let best = -1;
+    let bestOverlap = 0;
+    for (let j = 0; j < zh.length; j++) {
+      if (usedZh.has(j)) continue;
+      const ov = overlapSeconds(e, zh[j]);
+      if (ov > bestOverlap) {
+        bestOverlap = ov;
+        best = j;
+      }
+      if (zh[j].start > e.end) break;
+    }
+    const eDuration = Math.max(0.01, e.end - e.start);
+    if (best >= 0 && bestOverlap >= Math.min(0.3, eDuration * 0.3)) {
+      usedZh.add(best);
+      out.push({ ...e, zh: zh[best].text });
+    } else {
+      out.push({ ...e });
+    }
+  }
+  zh.forEach((z, j) => {
+    if (!usedZh.has(j)) out.push({ start: z.start, end: z.end, text: z.text });
+  });
+  return out.sort((a, b) => a.start - b.start);
+}
+

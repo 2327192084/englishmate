@@ -387,6 +387,46 @@ export interface MediaCue {
   zh?: string;
 }
 
+/** 内嵌字幕轨（ffprobe 探测结果） */
+export interface MediaSubtitleStream {
+  /** ffmpeg 流序号（全局 index） */
+  index: number;
+  /** codec_name，如 subrip / ass / hdmv_pgs_subtitle */
+  codec: string;
+  /** ISO 语言码（chi / eng / zho …） */
+  lang?: string;
+  title?: string;
+  /** 是否文字轨（true 才能提取；图形字幕为 false） */
+  text: boolean;
+  isDefault?: boolean;
+}
+
+/** ffprobe 精简探测结果 */
+export interface MediaProbe {
+  duration: number;
+  container: string;
+  videoCodec: string;
+  width?: number;
+  height?: number;
+  audioCodec?: string;
+  audioChannels?: number;
+  hasAudio: boolean;
+  subtitles: MediaSubtitleStream[];
+}
+
+/** 转码/封装任务事件（主进程 → 渲染进程） */
+export interface MediaJobEvent {
+  jobId: string;
+  cacheKey: string;
+  state: 'running' | 'done' | 'error' | 'cancelled';
+  /** 0..1 */
+  progress: number;
+  speed?: string;
+  /** done 时的同源播放地址 */
+  url?: string;
+  error?: string;
+}
+
 /**
  * 一集本地剧集。
  *
@@ -404,6 +444,10 @@ export interface MediaItem {
   fileName: string;
   /** 视频绝对路径（桌面端）；Web 端为 null */
   videoPath: string | null;
+  /** 稳定身份：桌面 `path:<规范化绝对路径>`；Web `web:<name>|<size>|<lastModified>` */
+  sourceKey?: string;
+  /** 最近一次探测结果（可随时重探测） */
+  probe?: MediaProbe;
   /** 字幕文件名（可选） */
   subtitleName?: string;
   /** 字幕文件绝对路径（桌面端）；Web 端为 null */

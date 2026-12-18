@@ -22,6 +22,7 @@
     "verify:desktop": "node electron/verify-desktop.cjs",
     "dist:win": "npm run build:desktop && electron-builder --win --config electron-builder.config.cjs",
     "build:desktop": "node scripts/build-desktop.mjs",
+    "fetch:ffmpeg": "node scripts/fetch-ffmpeg.mjs",
     "dicts:rich": "node scripts/build-rich-dicts.mjs"
   },
   "dependencies": {
