@@ -1,0 +1,428 @@
+[
+  {
+    "id": "aesop-flea-and-man",
+    "title": "The Flea and the Man",
+    "titleZh": "跳蚤与人",
+    "level": "CET-4",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Flea bit a Man, and bit him again, and again, till he could stand it no longer, but made a thorough search for it …",
+        "zh": "一只跳蚤咬了一个人，咬了一次又一次，直到他再也受不了，便把它翻来覆去找了个遍……"
+      },
+      {
+        "en": "… and at last succeeded in catching it.",
+        "zh": "……终于把它逮住了。"
+      },
+      {
+        "en": "Holding it between his finger and thumb, he said--or rather shouted …",
+        "zh": "他用拇指和食指把它捏住，说道——不如说是喊道……"
+      },
+      {
+        "en": "… so angry was he--\"Who are you, pray, you wretched little creature, that you make so free with my person?\"",
+        "zh": "……他实在太气了——「请问你是个什么东西，你这可怜的小东西，竟敢这样放肆地咬我？」"
+      },
+      {
+        "en": "The Flea, terrified, whimpered in a weak little voice, \"Oh, sir! pray let me go; don't kill me!",
+        "zh": "跳蚤吓坏了，用微弱的声音呜呜地说：「噢，先生！求您放了我吧，别杀我！"
+      },
+      {
+        "en": "I am such a little thing that I can't do you much harm.\"",
+        "zh": "我这么小，害不了您多少的。」"
+      },
+      {
+        "en": "But the Man laughed and said, \"I am going to kill you now, at once …",
+        "zh": "可那人笑了，说道：「我现在就要把你弄死，立刻……"
+      },
+      {
+        "en": "… whatever is bad has got to be destroyed, no matter how slight the harm it does.\"",
+        "zh": "……凡是坏东西就得除掉，不管它能造成多大的祸害。」"
+      },
+      {
+        "en": "Do not waste your pity on a scamp.",
+        "zh": "别把怜悯浪费在无赖身上。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-dog-and-cook",
+    "title": "The Dog and the Cook",
+    "titleZh": "狗与厨子",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A rich man once invited a number of his friends and acquaintances to a banquet.",
+        "zh": "一个富人曾邀请许多朋友和相识来赴宴。"
+      },
+      {
+        "en": "His dog thought it would be a good opportunity to invite another Dog, a friend of his …",
+        "zh": "他的狗觉得这是个好机会，可以邀请它的一个狗朋友……"
+      },
+      {
+        "en": "… so he went to him and said, \"My master is giving a feast: there'll be a fine spread, so come and dine with me to-night.\"",
+        "zh": "……于是它跑去对它说：「我的主人要办宴会，席面会很丰盛，今晚来跟我一起吃饭吧。」"
+      },
+      {
+        "en": "The Dog thus invited came, and when he saw the preparations being made in the kitchen he said to himself, \"My word, I'm in luck …",
+        "zh": "被邀请的狗来了，看到厨房里正在备菜，便自言自语道：「哎呀，我可真有运气……"
+      },
+      {
+        "en": "… I'll take care to eat enough to-night to last me two or three days.\"",
+        "zh": "……今晚我一定要吃个够，顶得上两三天。」"
+      },
+      {
+        "en": "At the same time he wagged his tail briskly, by way of showing his friend how delighted he was to have been asked.",
+        "zh": "它同时使劲摇着尾巴，向朋友表示自己被邀请有多高兴。"
+      },
+      {
+        "en": "But just then the Cook caught sight of him, and, in his annoyance at seeing a strange Dog in the kitchen, caught him up by the hind legs …",
+        "zh": "可就在这时，厨子看见了它，见厨房里来了条陌生的狗，心里不耐烦，便抓住它的后腿……"
+      },
+      {
+        "en": "… and threw him out of the window.",
+        "zh": "……把它从窗户扔了出去。"
+      },
+      {
+        "en": "He had a nasty fall, and limped away as quickly as he could, howling dismally.",
+        "zh": "它摔得很惨，一瘸一拐地尽快逃走，凄厉地号叫着。"
+      },
+      {
+        "en": "Presently some other dogs met him, and said, \"Well, what sort of a dinner did you get?\"",
+        "zh": "不一会儿，别的几只狗碰见它，问道：「喂，你那顿晚饭吃得怎么样？」"
+      },
+      {
+        "en": "To which he replied, \"I had a splendid time …",
+        "zh": "它答道：「我玩得痛快极了……"
+      },
+      {
+        "en": "… the wine was so good, and I drank so much of it, that I really don't remember how I got out of the house!\"",
+        "zh": "……酒太好了，我喝得太多，实在不记得自己是怎么从屋里出来的！」"
+      },
+      {
+        "en": "Be shy of favours bestowed at the expense of others.",
+        "zh": "别贪图那种靠别人吃亏才得来的好处。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-owl-and-birds",
+    "title": "The Owl and the Birds",
+    "titleZh": "猫头鹰与鸟",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "The Owl is a very wise bird; and once, long ago …",
+        "zh": "猫头鹰是一种很有智慧的鸟；很久很久以前……"
+      },
+      {
+        "en": "… when the first oak sprouted in the forest, she called all the other Birds together and said to them, \"You see this tiny tree?",
+        "zh": "……当森林里第一棵橡树发芽时，她把所有的鸟召集起来，对它们说：「你们看见这棵小树苗了吗？"
+      },
+      {
+        "en": "If you take my advice, you will destroy it now when it is small …",
+        "zh": "要是你们听我的劝，就该趁它还小，现在就把它毁掉……"
+      },
+      {
+        "en": "… for when it grows big, the mistletoe will appear upon it, from which birdlime will be prepared for your destruction.\"",
+        "zh": "……因为等它长大了，上面会长出槲寄生，人们就会用它制成粘鸟胶来捉你们。」"
+      },
+      {
+        "en": "Again, when the first flax was sown, she said to them, \"Go and eat up that seed …",
+        "zh": "后来，当第一批亚麻种下时，她又对它们说：「快去把那些种子吃光……"
+      },
+      {
+        "en": "… for it is the seed of the flax, out of which men will one day make nets to catch you.\"",
+        "zh": "……因为那是亚麻的种子，人们迟早会用它织网来捕你们。」"
+      },
+      {
+        "en": "Once more, when she saw the first archer, she warned the Birds that he was their deadly enemy …",
+        "zh": "再后来，当她看见第一个弓箭手时，她警告众鸟说，他是他们的死敌……"
+      },
+      {
+        "en": "… who would wing his arrows with their own feathers and shoot them.",
+        "zh": "……他会用他们自己的羽毛给箭装上翎，再拿来射他们。"
+      },
+      {
+        "en": "But they took no notice of what she said: in fact, they thought she was rather mad, and laughed at her.",
+        "zh": "可它们根本不理会她的话；事实上，它们觉得她有点疯癫，都嘲笑她。"
+      },
+      {
+        "en": "When, however, everything turned out as she had foretold, they changed their minds and conceived a great respect for her wisdom.",
+        "zh": "可是，当一切如她预言的那样发生时，它们改变了想法，对她的智慧大为敬重。"
+      },
+      {
+        "en": "Hence, whenever she appears, the Birds attend upon her in the hope of hearing something that may be for their good.",
+        "zh": "因此，每当她出现，众鸟都围绕着她，希望能听到些对它们有益的话。"
+      },
+      {
+        "en": "She, however, gives them advice no longer, but sits moping and pondering on the folly of her kind.",
+        "zh": "可她却不再给它们出主意，只是郁郁地坐着，思索自己同类的愚蠢。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-sheep-wolf-and-stag",
+    "title": "The Sheep, the Wolf, and the Stag",
+    "titleZh": "绵羊、狼与鹿",
+    "level": "CET-4",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Stag once asked a Sheep to lend him a measure of wheat, saying that his friend the Wolf would be his surety.",
+        "zh": "一只鹿曾向绵羊借一斗小麦，说他的朋友狼愿意给他作担保。"
+      },
+      {
+        "en": "The Sheep, however, was afraid that they meant to cheat her …",
+        "zh": "可绵羊怕他们是想骗她……"
+      },
+      {
+        "en": "… so she excused herself, saying, \"The Wolf is in the habit of seizing what he wants and running off with it without paying …",
+        "zh": "……便推辞道：「狼一向是想要什么就抢什么，抢了就跑，从不付账……"
+      },
+      {
+        "en": "… and you, too, can run much faster than I.",
+        "zh": "……而你呢，跑得也比我快得多。"
+      },
+      {
+        "en": "So how shall I be able to come up with either of you when the debt falls due?\"",
+        "zh": "那么，等债到期的时候，我怎么能追得上你们俩任何一个呢？」"
+      },
+      {
+        "en": "Two blacks do not make a white.",
+        "zh": "黑加黑也变不成白。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-lion-and-three-bulls",
+    "title": "The Lion and the Three Bulls",
+    "titleZh": "狮子与三头公牛",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "Three Bulls were grazing in a meadow, and were watched by a Lion, who longed to capture and devour them …",
+        "zh": "三头公牛在草地上吃草，一头狮子在一旁窥伺，很想抓住并吃掉它们……"
+      },
+      {
+        "en": "… but who felt that he was no match for the three so long as they kept together.",
+        "zh": "……但它觉得，只要他们三个待在一起，自己就不是对手。"
+      },
+      {
+        "en": "So he began by false whispers and malicious hints to foment jealousies and distrust among them.",
+        "zh": "于是它开始散布流言蜚语、恶意挑拨，在他们之间煽起嫉妒和不信任。"
+      },
+      {
+        "en": "This stratagem succeeded so well that ere long the Bulls grew cold and unfriendly …",
+        "zh": "这一招很奏效，没过多久，公牛们就变得冷淡、不和睦……"
+      },
+      {
+        "en": "… and finally avoided each other and fed each one by himself apart.",
+        "zh": "……最后彼此躲避，各自分开吃草。"
+      },
+      {
+        "en": "No sooner did the Lion see this than he fell upon them one by one and killed them in turn.",
+        "zh": "狮子一见这情形，就一个个扑了上去，把它们挨个儿杀死了。"
+      },
+      {
+        "en": "The quarrels of friends are the opportunities of foes.",
+        "zh": "朋友不和，正是仇敌的机会。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-old-hound",
+    "title": "The Old Hound",
+    "titleZh": "老猎犬",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Hound who had served his master well for years …",
+        "zh": "一只猎犬多年来忠心侍奉主人……"
+      },
+      {
+        "en": "… and had run down many a quarry in his time, began to lose his strength and speed owing to age.",
+        "zh": "……这一生追捕过许多猎物，如今上了年纪，力气和速度都开始衰退了。"
+      },
+      {
+        "en": "One day, when out hunting, his master started a powerful wild boar and set the Hound at him.",
+        "zh": "一天出猎时，主人惊起了一头凶猛的野猪，便放猎犬去追。"
+      },
+      {
+        "en": "The latter seized the beast by the ear, but his teeth were gone and he could not retain his hold; so the boar escaped.",
+        "zh": "猎犬咬住了野猪的耳朵，可它牙齿已经掉光，咬不住，野猪便逃走了。"
+      },
+      {
+        "en": "His master began to scold him severely, but the Hound interrupted him with these words …",
+        "zh": "主人狠狠地骂它，猎犬却打断他说……"
+      },
+      {
+        "en": "… \"My will is as strong as ever, master, but my body is old and feeble.",
+        "zh": "……「主人，我的心志还和从前一样强，可身子已经衰老无力了。"
+      },
+      {
+        "en": "You ought to honour me for what I have been instead of abusing me for what I am.\"",
+        "zh": "您该念着我从前的样子敬重我，而不是照我现在的样子辱骂我。」"
+      }
+    ]
+  },
+  {
+    "id": "aesop-lark-and-farmer",
+    "title": "The Lark and the Farmer",
+    "titleZh": "云雀与农夫",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Lark nested in a field of corn, and was rearing her brood under cover of the ripening grain.",
+        "zh": "一只云雀在麦田里筑了巢，在渐渐成熟的麦子的掩护下养育幼雏。"
+      },
+      {
+        "en": "One day, before the young were fully fledged, the Farmer came to look at the crop, and, finding it yellowing fast, he said, \"I must send …",
+        "zh": "一天，雏鸟还没长齐羽毛，农夫来看庄稼，见麦子黄得很快，便说：「我得捎个话……"
+      },
+      {
+        "en": "… round word to my neighbours to come and help me reap this field.\"",
+        "zh": "……给我的邻居们，请他们来帮我收这块地。」"
+      },
+      {
+        "en": "One of the young Larks overheard him, and was very much frightened, and asked her mother whether they hadn't better move house at once.",
+        "zh": "一只小云雀听见了，吓得要命，问妈妈是不是最好马上搬家。"
+      },
+      {
+        "en": "\"There's no hurry,\" replied she; \"a man who looks to his friends for help will take his time about a thing.\"",
+        "zh": "「不急，」妈妈说，「指望朋友帮忙的人，做事总是慢慢吞吞的。」"
+      },
+      {
+        "en": "In a few days the Farmer came by again, and saw that the grain was overripe and falling out of the ears upon the ground.",
+        "zh": "过了几天，农夫又来了，见麦子熟过了头，穗子都掉到地上了。"
+      },
+      {
+        "en": "\"I must put it off no longer,\" he said; \"This very day I'll hire the men and set them to work at once.\"",
+        "zh": "「我不能再拖了，」他说，「今天我就雇人来，马上开工。」"
+      },
+      {
+        "en": "The Lark heard him and said to her young, \"Come, my children, we must be off …",
+        "zh": "云雀听见了，便对孩子们说：「快，孩子们，我们得走了……"
+      },
+      {
+        "en": "… he talks no more of his friends now, but is going to take things in hand himself.\"",
+        "zh": "……他如今不再提什么朋友了，而是要亲自动手了。」"
+      },
+      {
+        "en": "Self-help is the best help.",
+        "zh": "自力更生是最好的帮助。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-lion-and-ass",
+    "title": "The Lion and the Ass",
+    "titleZh": "狮子与驴",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Lion and an Ass set up as partners and went a-hunting together.",
+        "zh": "一头狮子和一头驴合伙，一起去打猎。"
+      },
+      {
+        "en": "In course of time they came to a cave in which there were a number of wild goats.",
+        "zh": "走着走着，他们来到一个山洞前，洞里有一群野山羊。"
+      },
+      {
+        "en": "The Lion took up his stand at the mouth of the cave, and waited for them to come out …",
+        "zh": "狮子守在洞口，等着它们出来……"
+      },
+      {
+        "en": "… while the Ass went inside and brayed for all he was worth in order to frighten them out into the open.",
+        "zh": "……驴则钻进洞里，拼命地叫，想把它们吓得跑到空地上来。"
+      },
+      {
+        "en": "The Lion struck them down one by one as they appeared …",
+        "zh": "它们一出来，狮子便一个个把它们扑倒……"
+      },
+      {
+        "en": "… and when the cave was empty the Ass came out and said, \"Well, I scared them pretty well, didn't I?\"",
+        "zh": "……洞里空了以后，驴走出来说：「怎么样，我把它们吓得够呛吧？」"
+      },
+      {
+        "en": "\"I should think you did,\" said the Lion: \"why, if I hadn't known you were an Ass, I should have turned and run myself.\"",
+        "zh": "「我看是够呛，」狮子说，「哼，要不是我知道你是头驴，我自己都要转身逃跑了。」"
+      }
+    ]
+  },
+  {
+    "id": "aesop-prophet",
+    "title": "The Prophet",
+    "titleZh": "先知",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Prophet sat in the market-place and told the fortunes of all who cared to engage his services.",
+        "zh": "一位先知坐在集市上，给所有愿意光顾他的人算命。"
+      },
+      {
+        "en": "Suddenly there came running up one who told him that his house had been broken into by thieves …",
+        "zh": "忽然有人跑来说，他家被贼闯了进去……"
+      },
+      {
+        "en": "… and that they had made off with everything they could lay hands on.",
+        "zh": "……贼把能拿的东西都卷走了。"
+      },
+      {
+        "en": "He was up in a moment, and rushed off, tearing his hair and calling down curses on the miscreants.",
+        "zh": "他一下子跳起来，揪着自己的头发冲了出去，破口大骂那些歹徒。"
+      },
+      {
+        "en": "The bystanders were much amused, and one of them said, \"Our friend professes to know what is going to happen to others …",
+        "zh": "围观的人觉得十分好笑，其中一个说：「这位朋友自称能预知别人会出什么事……"
+      },
+      {
+        "en": "… but it seems he's not clever enough to perceive what's in store for himself.\"",
+        "zh": "……可看来他还没聪明到能预知自己会遇到什么。」"
+      }
+    ]
+  },
+  {
+    "id": "aesop-venus-and-cat",
+    "title": "Venus and the Cat",
+    "titleZh": "维纳斯与猫",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Cat fell in love with a handsome young man, and begged the goddess Venus to change her into a woman.",
+        "zh": "一只猫爱上了一位英俊的年轻人，便求女神维纳斯把她变成一个女人。"
+      },
+      {
+        "en": "Venus was very gracious about it, and changed her at once into a beautiful maiden, whom the young man fell in love with at first sight …",
+        "zh": "维纳斯很慈悲，立刻把她变成了一个美丽的少女。年轻人一见到她就爱上了她……"
+      },
+      {
+        "en": "… and shortly afterwards married.",
+        "zh": "……不久便娶了她。"
+      },
+      {
+        "en": "One day Venus thought she would like to see whether the Cat had changed her habits as well as her form …",
+        "zh": "一天，维纳斯想看看这猫是不是连习性也随外形一起变了……"
+      },
+      {
+        "en": "… so she let a mouse run loose in the room where they were.",
+        "zh": "……便让一只老鼠在他们待的房间里跑了出来。"
+      },
+      {
+        "en": "Forgetting everything, the young woman had no sooner seen the mouse than up she jumped and was after it like a shot …",
+        "zh": "年轻女子一看见老鼠，把什么都忘了，猛地跳起来，像箭一样追了上去……"
+      },
+      {
+        "en": "… at which the goddess was so disgusted that she changed her back again into a Cat.",
+        "zh": "……女神十分反感，便把她变回了猫。"
+      }
+    ]
+  }
+]

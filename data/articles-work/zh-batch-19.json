@@ -1,0 +1,436 @@
+[
+  {
+    "id": "aesop-wolf-and-goat",
+    "title": "The Wolf and the Goat",
+    "titleZh": "狼与山羊",
+    "level": "CET-4",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Wolf caught sight of a Goat browsing above him on the scanty herbage that grew on the top of a steep rock …",
+        "zh": "一只狼看见一只山羊在它上方，啃着陡峭岩石顶上稀疏的草……"
+      },
+      {
+        "en": "… and being unable to get at her, tried to induce her to come lower down.",
+        "zh": "……它够不着山羊，便设法劝她下来一点。"
+      },
+      {
+        "en": "\"You are risking your life up there, madam, indeed you are,\" he called out …",
+        "zh": "「太太，您待在上面可是在拿命冒险，真的，」它喊道……"
+      },
+      {
+        "en": "… \"pray take my advice and come down here, where you will find plenty of better food.\"",
+        "zh": "……「请听我一句，下来吧，这儿有好多更好的草。」"
+      },
+      {
+        "en": "The Goat turned a knowing eye upon him.",
+        "zh": "山羊转过一只了然的眼睛看着他。"
+      },
+      {
+        "en": "\"It's little you care whether I get good grass or bad,\" said she: \"what you want is to eat me.\"",
+        "zh": "「我才不信你关心我吃的是好草还是坏草，」她说，「你想要的是吃了我。」"
+      }
+    ]
+  },
+  {
+    "id": "aesop-ass-and-mule",
+    "title": "The Ass and the Mule",
+    "titleZh": "驴与骡子",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A certain man who had an Ass and a Mule loaded them both up one day and set out upon a journey.",
+        "zh": "有个人有一头驴和一头骡子，一天给它们都装上货，动身赶路。"
+      },
+      {
+        "en": "So long as the road was fairly level, the Ass got on very well …",
+        "zh": "只要路还算平坦，驴就走得挺好……"
+      },
+      {
+        "en": "… but by and by they came to a place among the hills where the road was very rough and steep, and the Ass was at his last gasp.",
+        "zh": "……可后来他们来到山间一个地方，路又险又陡，驴累得只剩一口气了。"
+      },
+      {
+        "en": "So he begged the Mule to relieve him of a part of his load: but the Mule refused.",
+        "zh": "于是它求骡子帮它分担一部分货，可骡子不肯。"
+      },
+      {
+        "en": "At last, from sheer weariness, the Ass stumbled and fell down a steep place and was killed.",
+        "zh": "最后驴实在累得撑不住，失足跌下陡坡，摔死了。"
+      },
+      {
+        "en": "The driver was in despair, but he did the best he could …",
+        "zh": "赶牲口的绝望了，但也只好尽力而为……"
+      },
+      {
+        "en": "… he added the Ass's load to the Mule's, and he also flayed the Ass and put his skin on the top of the double load.",
+        "zh": "……他把驴的货加到骡子身上，又剥下驴皮，盖在双份的货上面。"
+      },
+      {
+        "en": "The Mule could only just manage the extra weight, and, as he staggered painfully along, he said to himself, \"I have only got what I …",
+        "zh": "骡子勉强驮得动这些额外的重量，一边痛苦地踉跄前行，一边自言自语：「我这是活该……"
+      },
+      {
+        "en": "… deserved: if I had been willing to help the Ass at first, I should not now be carrying his load and his skin into the bargain.\"",
+        "zh": "……我要是起初肯帮驴一把，现在也不至于连它的货和它的皮都得一起驮着。」"
+      }
+    ]
+  },
+  {
+    "id": "aesop-labourer-and-snake",
+    "title": "The Labourer and the Snake",
+    "titleZh": "农夫与蛇",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Labourer's little son was bitten by a Snake and died of the wound.",
+        "zh": "一个农夫的小儿子被蛇咬了一口，伤重而死。"
+      },
+      {
+        "en": "The father was beside himself with grief, and in his anger against the Snake he caught up an axe and went and stood close to the Snake's …",
+        "zh": "父亲悲痛得发了狂，气冲冲抓起一把斧头，走到蛇洞口守着……"
+      },
+      {
+        "en": "… hole, and watched for a chance of killing it.",
+        "zh": "……伺机杀蛇。"
+      },
+      {
+        "en": "Presently the Snake came out, and the man aimed a blow at it …",
+        "zh": "不一会儿，蛇出来了，那人朝它砍去……"
+      },
+      {
+        "en": "… but only succeeded in cutting off the tip of its tail before it wriggled in again.",
+        "zh": "……却只砍掉了它的尾巴尖，蛇又扭身钻了回去。"
+      },
+      {
+        "en": "He then tried to get it to come out a second time, pretending that he wished to make up the quarrel.",
+        "zh": "他又想诱蛇再出来一次，假装想跟它讲和。"
+      },
+      {
+        "en": "But the Snake said, \"I can never be your friend because of my lost tail, nor you mine because of your lost child.\"",
+        "zh": "可蛇说：「因为丢了尾巴，我永远做不了你的朋友；因为丢了孩子，你也永远做不了我的朋友。」"
+      },
+      {
+        "en": "Injuries are never forgotten in the presence of those who caused them.",
+        "zh": "面对伤害自己的人，伤痛永远不会被忘记。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-cage-bird-and-bat",
+    "title": "The Cage-bird and the Bat",
+    "titleZh": "笼中鸟与蝙蝠",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Singing-bird was confined in a cage which hung outside a window, and had a way of singing at night when all other birds were asleep.",
+        "zh": "一只歌鸟被关在挂在窗外的笼子里，习惯在夜里别的鸟都睡着时唱歌。"
+      },
+      {
+        "en": "One night a Bat came and clung to the bars of the cage, and asked the Bird why she was silent by day and sang only at night.",
+        "zh": "一天夜里，一只蝙蝠飞来抓住笼条，问这鸟为什么白天不吭声、只在夜里唱。"
+      },
+      {
+        "en": "\"I have a very good reason for doing so,\" said the Bird …",
+        "zh": "「我这样做是有充分理由的，」鸟说……"
+      },
+      {
+        "en": "… \"it was once when I was singing in the daytime that a fowler was attracted by my voice, and set his nets for me and caught me.",
+        "zh": "……「有一次我白天唱歌，被一个捕鸟人听见了，他布下网把我捉住了。"
+      },
+      {
+        "en": "Since then I have never sung except by night.\"",
+        "zh": "从那以后，我除了夜里，就再也不敢唱了。」"
+      },
+      {
+        "en": "But the Bat replied, \"It is no use your doing that now when you are a prisoner …",
+        "zh": "蝙蝠却说：「你现在都成了笼中鸟，这么做还有什么用……"
+      },
+      {
+        "en": "… if only you had done so before you were caught, you might still have been free.\"",
+        "zh": "……要是你在被捉住之前就这样做，说不定现在还是自由的。」"
+      },
+      {
+        "en": "Precautions are useless after the event.",
+        "zh": "事后防范，为时已晚。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-ass-and-his-purchaser",
+    "title": "The Ass and His Purchaser",
+    "titleZh": "驴与买主",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Man who wanted to buy an Ass went to market, and, coming across a likely-looking beast, arranged with the owner that he should be …",
+        "zh": "一个人想买头驴，来到集市，看中一头看着不错的驴，便跟驴主商量，让他……"
+      },
+      {
+        "en": "… allowed to take him home on trial to see what he was like.",
+        "zh": "……先把驴牵回家试用，看看它怎么样。"
+      },
+      {
+        "en": "When he reached home, he put him into his stable along with the other asses.",
+        "zh": "到家后，他把驴牵进自家的驴棚，跟别的驴放在一起。"
+      },
+      {
+        "en": "The newcomer took a look round, and immediately went and chose a place next to the laziest and greediest beast in the stable.",
+        "zh": "新来的四下打量了一番，马上走过去，挨着棚里最懒最贪吃的那头驴站定。"
+      },
+      {
+        "en": "When the master saw this he put a halter on him at once, and led him off and handed him over to his owner again.",
+        "zh": "主人见这情形，立刻给它套上缰绳，牵走了，把它交还给原来的主人。"
+      },
+      {
+        "en": "The latter was a good deal surprised to see him back so soon, and said, \"Why, do you mean to say you have tested him already?\"",
+        "zh": "原主见它这么快就被送回来，大吃一惊，说：「怎么，你是说你已经试过它了？」"
+      },
+      {
+        "en": "\"I don't want to put him through any more tests,\" replied the other …",
+        "zh": "「用不着再试了，」那人答道……"
+      },
+      {
+        "en": "… \"I could see what sort of beast he is from the companion he chose for himself.\"",
+        "zh": "……「它挑了什么样的伙伴，我就知道它是什么样的货色。」"
+      },
+      {
+        "en": "A man is known by the company he keeps.",
+        "zh": "观其友，知其人。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-kid-and-wolf",
+    "title": "The Kid and the Wolf",
+    "titleZh": "小山羊与狼",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Kid strayed from the flock and was chased by a Wolf.",
+        "zh": "一只小山羊离了群，被一只狼追赶。"
+      },
+      {
+        "en": "When he saw he must be caught he turned round and said to the Wolf, \"I know, sir, that I can't escape being eaten by you …",
+        "zh": "它见自己逃不掉了，便转过身对狼说：「先生，我知道我逃不过被您吃掉……"
+      },
+      {
+        "en": "… and so, as my life is bound to be short, I pray you let it be as merry as may be.",
+        "zh": "……既然我的命注定这么短，求您让这最后的日子快活些。"
+      },
+      {
+        "en": "Will you not play me a tune to dance to before I die?\"",
+        "zh": "在我死之前，您能不能吹支曲子，让我跳个舞？」"
+      },
+      {
+        "en": "The Wolf saw no objection to having some music before his dinner …",
+        "zh": "狼觉得饭前来点音乐也不错……"
+      },
+      {
+        "en": "… so he took out his pipe and began to play, while the Kid danced before him.",
+        "zh": "……便取出笛子吹了起来，小山羊就在它面前跳舞。"
+      },
+      {
+        "en": "Before many minutes were passed the gods who guarded the flock heard the sound and came up to see what was going on.",
+        "zh": "没过几分钟，守护羊群的众神听见了声音，走过来看是怎么回事。"
+      },
+      {
+        "en": "They no sooner clapped eyes on the Wolf than they gave chase and drove him away.",
+        "zh": "他们一看见狼，就追上去把它赶跑了。"
+      },
+      {
+        "en": "As he ran off, he turned and said to the Kid, \"It's what I thoroughly deserve …",
+        "zh": "狼逃走时回头对小山羊说：「我这是罪有应得……"
+      },
+      {
+        "en": "… my trade is the butcher's, and I had no business to turn piper to please you.\"",
+        "zh": "……我干的是屠夫的活，本不该当乐师来讨你欢心。」"
+      }
+    ]
+  },
+  {
+    "id": "aesop-debtor-and-his-sow",
+    "title": "The Debtor and His Sow",
+    "titleZh": "负债人与他的母猪",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Man of Athens fell into debt and was pressed for the money by his creditor …",
+        "zh": "一个雅典人欠了债，债主催着要钱……"
+      },
+      {
+        "en": "… but he had no means of paying at the time, so he begged for delay.",
+        "zh": "……可他一时没钱还，便求宽限几日。"
+      },
+      {
+        "en": "But the creditor refused and said he must pay at once.",
+        "zh": "可债主不肯，说必须马上还。"
+      },
+      {
+        "en": "Then the Debtor fetched a Sow--the only one he had--and took her to market to offer her for sale.",
+        "zh": "于是欠债人牵来他唯一的一头母猪，带到集市上要卖。"
+      },
+      {
+        "en": "It happened that his creditor was there too.",
+        "zh": "恰好债主也在那里。"
+      },
+      {
+        "en": "Presently a buyer came along and asked if the Sow produced good litters.",
+        "zh": "不一会儿，来了个买主，问这母猪下崽好不好。"
+      },
+      {
+        "en": "\"Yes,\" said the Debtor, \"very fine ones; and the remarkable thing is that she produces females at the Mysteries and males at the …",
+        "zh": "「好，」欠债人说，「下的崽好得很；稀奇的是，她在秘仪节下母崽，在……"
+      },
+      {
+        "en": "… Panathenea.\" (Festivals these were: and the Athenians always sacrifice a sow at one, and a boar at the other …",
+        "zh": "……泛雅典娜节下公崽。」（这是两个节日：雅典人在一个节日总献一头母猪，在另一个节日献一头公猪……"
+      },
+      {
+        "en": "… while at the Dionysia they sacrifice a kid.) At that the creditor, who was standing by, put in, \"Don't be surprised, sir …",
+        "zh": "……而在狄俄尼索斯节他们献一头小山羊。）这时站在旁边的债主插嘴说：「先生，别大惊小怪……"
+      },
+      {
+        "en": "… why, still better, at the Dionysia this Sow has kids!\"",
+        "zh": "……更妙的是，到了狄俄尼索斯节，这头母猪还会下小山羊呢！」"
+      }
+    ]
+  },
+  {
+    "id": "aesop-herdsman-and-lost-bull",
+    "title": "The Herdsman and the Lost Bull",
+    "titleZh": "牧牛人与丢失的公牛",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Herdsman was tending his cattle when he missed a young Bull, one of the finest of the herd.",
+        "zh": "一个牧牛人正在放牛，发现少了一头小公牛，那是牛群里最壮的一头。"
+      },
+      {
+        "en": "He went at once to look for him, but, meeting with no success in his search, he made a vow that, if he should discover the thief, he …",
+        "zh": "他立刻去找，找来找去没找着，便发誓说，只要查出偷牛贼，他……"
+      },
+      {
+        "en": "… would sacrifice a calf to Jupiter.",
+        "zh": "……就向朱庇特献祭一头小牛。"
+      },
+      {
+        "en": "Continuing his search, he entered a thicket, where he presently espied a lion devouring the lost Bull.",
+        "zh": "他继续找，走进一片灌木丛，忽然看见一头狮子正在吞吃他那头丢失的公牛。"
+      },
+      {
+        "en": "Terrified with fear, he raised his hands to heaven and cried, \"Great Jupiter, I vowed I would sacrifice a calf to thee if I should …",
+        "zh": "他吓得魂飞魄散，朝天举起双手喊道：「伟大的朱庇特，我曾发誓只要找到偷牛贼，就向您献祭一头小牛……"
+      },
+      {
+        "en": "… discover the thief: but now a full-grown Bull I promise thee if only I myself escape unhurt from his clutches.\"",
+        "zh": "……如今我向您许诺，只要我自己能安然脱险，逃出它的魔爪，就献您一头长成的大公牛。」"
+      }
+    ]
+  },
+  {
+    "id": "aesop-father-and-his-daughters",
+    "title": "The Father and His Daughters",
+    "titleZh": "父亲与两个女儿",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Man had two Daughters, one of whom he gave in marriage to a gardener, and the other to a potter.",
+        "zh": "一个人有两个女儿，一个嫁给了园丁，一个嫁给了陶匠。"
+      },
+      {
+        "en": "After a time he thought he would go and see how they were getting on; and first he went to the gardener's wife.",
+        "zh": "过了一阵，他想去看看她们过得怎样；先去看嫁给园丁的女儿。"
+      },
+      {
+        "en": "He asked her how she was, and how things were going with herself and her husband.",
+        "zh": "他问女儿好不好，她和丈夫的日子过得怎样。"
+      },
+      {
+        "en": "She replied that on the whole they were doing very well: \"But,\" she continued, \"I do wish we could have some good heavy rain …",
+        "zh": "她说总的来说挺好：「不过，」她接着说，「我真希望下场大大的透雨……"
+      },
+      {
+        "en": "… the garden wants it badly.\"",
+        "zh": "……园子太需要雨水了。」"
+      },
+      {
+        "en": "Then he went on to the potter's wife and made the same inquiries of her.",
+        "zh": "他又去看嫁给陶匠的女儿，问了她同样的话。"
+      },
+      {
+        "en": "She replied that she and her husband had nothing to complain of …",
+        "zh": "她说自己和丈夫没什么可抱怨的……"
+      },
+      {
+        "en": "… \"But,\" she went on, \"I do wish we could have some nice dry weather, to dry the pottery.\"",
+        "zh": "……「不过，」她又说，「我真希望天气晴好干燥，好晒陶器。」"
+      },
+      {
+        "en": "Her Father looked at her with a humorous expression on his face.",
+        "zh": "父亲脸上带着好笑的神情看着她。"
+      },
+      {
+        "en": "\"You want dry weather,\" he said, \"and your sister wants rain.",
+        "zh": "「你要晴天，」他说，「你姐姐又要下雨。"
+      },
+      {
+        "en": "I was going to ask in my prayers that your wishes should be granted; but now it strikes me I had better not refer to the subject.\"",
+        "zh": "我本来打算在祈祷里求你们的愿望都能实现；现在看来，我还是别提这个的好。」"
+      }
+    ]
+  },
+  {
+    "id": "aesop-ass-and-his-masters",
+    "title": "The Ass and His Masters",
+    "titleZh": "驴与主人们",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Gardener had an Ass which had a very hard time of it, what with scanty food, heavy loads, and constant beating.",
+        "zh": "一个园丁有头驴，日子过得苦极了：吃得少，驮得多，还老挨打。"
+      },
+      {
+        "en": "The Ass therefore begged Jupiter to take him away from the Gardener and hand him over to another master.",
+        "zh": "驴于是求朱庇特把它从园丁那里领走，交给别的主人。"
+      },
+      {
+        "en": "So Jupiter sent Mercury to the Gardener to bid him sell the Ass to a Potter, which he did.",
+        "zh": "于是朱庇特派墨丘利去见园丁，让他把驴卖给一个陶匠，园丁照办了。"
+      },
+      {
+        "en": "But the Ass was as discontented as ever, for he had to work harder than before …",
+        "zh": "可驴还是照样不满意，因为它得比以前干得更重……"
+      },
+      {
+        "en": "… so he begged Jupiter for relief a second time, and Jupiter very obligingly arranged that he should be sold to a Tanner.",
+        "zh": "……于是它又求朱庇特解救，朱庇特很迁就它，安排把它卖给了一个制革匠。"
+      },
+      {
+        "en": "But when the Ass saw what his new master's trade was, he cried in despair, \"Why wasn't I content to serve either of my former masters …",
+        "zh": "可驴一看出新主人是干什么行的，就绝望地叫道：「我先前给哪个主人干活不好呢，干嘛不满足……"
+      },
+      {
+        "en": "… hard as I had to work and badly as I was treated? for they would have buried me decently …",
+        "zh": "……虽然活儿重、待得也差，可他们至少会好好埋我……"
+      },
+      {
+        "en": "… but now I shall come in the end to the tanning-vat.\"",
+        "zh": "……如今我最后却要落到硝皮缸里去。」"
+      },
+      {
+        "en": "Servants don't know a good master till they have served a worse.",
+        "zh": "仆人没伺候过更坏的主人，就不知道好主人。"
+      }
+    ]
+  }
+]

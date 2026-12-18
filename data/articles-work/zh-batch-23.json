@@ -1,0 +1,395 @@
+[
+  {
+    "id": "aesop-miser",
+    "title": "The Miser",
+    "titleZh": "守财奴",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Miser sold everything he had, and melted down his hoard of gold into a single lump, which he buried secretly in a field.",
+        "zh": "一个守财奴变卖了所有家产，把积攒的金子熔成一大块，偷偷埋在一块地里。"
+      },
+      {
+        "en": "Every day he went to look at it, and would sometimes spend long hours gloating over his treasure.",
+        "zh": "他每天都要去看一看，有时对着自己的财宝美滋滋地看上老半天。"
+      },
+      {
+        "en": "One of his men noticed his frequent visits to the spot, and one day watched him and discovered his secret.",
+        "zh": "他的一个雇工注意到他常去那地方，有一天暗中窥探，发现了他的秘密。"
+      },
+      {
+        "en": "Waiting his opportunity, he went one night and dug up the gold and stole it.",
+        "zh": "那雇工等了个机会，一天夜里去把金子挖出来偷走了。"
+      },
+      {
+        "en": "Next day the Miser visited the place as usual, and, finding his treasure gone, fell to tearing his hair and groaning over his loss.",
+        "zh": "第二天守财奴照常去看，发现财宝没了，便揪着头发号哭起来。"
+      },
+      {
+        "en": "In this condition he was seen by one of his neighbours, who asked him what his trouble was.",
+        "zh": "一个邻居见他这副样子，问他出了什么事。"
+      },
+      {
+        "en": "The Miser told him of his misfortune; but the other replied, \"Don't take it so much to heart, my friend …",
+        "zh": "守财奴诉说了自己的不幸；邻居却答道：「别太往心里去，朋友……"
+      },
+      {
+        "en": "… put a brick into the hole, and take a look at it every day …",
+        "zh": "……往那坑里放块砖头，每天去看它一眼……"
+      },
+      {
+        "en": "… you won't be any worse off than before, for even when you had your gold it was of no earthly use to you.\"",
+        "zh": "……你不会比从前差，因为就算你那金子还在，对你也是半点用处没有。」"
+      }
+    ]
+  },
+  {
+    "id": "aesop-foxes-and-river",
+    "title": "The Foxes and the River",
+    "titleZh": "狐狸与河",
+    "level": "CET-4",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A number of Foxes assembled on the bank of a river and wanted to drink …",
+        "zh": "一群狐狸聚在河岸上，想喝水……"
+      },
+      {
+        "en": "… but the current was so strong and the water looked so deep and dangerous that they didn't dare to do so …",
+        "zh": "可水流太急，水看着又深又险，它们不敢下去……"
+      },
+      {
+        "en": "… but stood near the edge encouraging one another not to be afraid.",
+        "zh": "只站在岸边互相打气，叫大家别怕。"
+      },
+      {
+        "en": "At last one of them, to shame the rest, and show how brave he was, said, \"I am not a bit frightened!",
+        "zh": "最后一只狐狸为了羞羞别的同伴、露一手自己的胆量，说：「我一点也不怕！"
+      },
+      {
+        "en": "See, I'll step right into the water!\"",
+        "zh": "瞧，我这就下到水里去！」"
+      },
+      {
+        "en": "He had no sooner done so than the current swept him off his feet.",
+        "zh": "它刚一下去，就被激流冲倒了。"
+      },
+      {
+        "en": "When the others saw him being carried down-stream they cried, \"Don't go and leave us!",
+        "zh": "别的狐狸见他被冲往下游，都叫道：「别丢下我们自己走啊！"
+      },
+      {
+        "en": "Come back and show us where we too can drink with safety.\"",
+        "zh": "回来吧，也给我们指个能安全喝水的地方。」"
+      },
+      {
+        "en": "But he replied, \"I'm afraid I can't yet: I want to go to the seaside, and this current will take me there nicely.",
+        "zh": "可它答道：「怕是现在还不行：我要到海边去，这股水流正好送我走。"
+      },
+      {
+        "en": "When I come back I'll show you with pleasure.\"",
+        "zh": "等我回来，一定乐意带你们去。」"
+      }
+    ]
+  },
+  {
+    "id": "aesop-horse-and-stag",
+    "title": "The Horse and the Stag",
+    "titleZh": "马与雄鹿",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "There was once a Horse who used to graze in a meadow which he had all to himself.",
+        "zh": "从前有一匹马，独占着一片草地吃草。"
+      },
+      {
+        "en": "But one day a Stag came into the meadow, and said he had as good a right to feed there as the Horse …",
+        "zh": "可有一天，一头雄鹿闯进草地，说它跟马一样有资格在这儿吃草……"
+      },
+      {
+        "en": "… and moreover chose all the best places for himself.",
+        "zh": "而且专拣最好的地方。"
+      },
+      {
+        "en": "The Horse, wishing to be revenged upon his unwelcome visitor, went to a man and asked if he would help him to turn out the Stag.",
+        "zh": "马想报复这个不速之客，就去找一个人，问他愿不愿意帮它把鹿赶走。"
+      },
+      {
+        "en": "\"Yes,\" said the man, \"I will by all means; but I can only do so if you let me put a bridle in your mouth and mount on your back.\"",
+        "zh": "「行，」那人说，「我自然愿意；不过得让我给你套上笼头，骑到你背上，我才能动手。」"
+      },
+      {
+        "en": "The Horse agreed to this, and the two together very soon turned the Stag out of the pasture …",
+        "zh": "马答应了，两个一起很快把鹿赶出了草地……"
+      },
+      {
+        "en": "… but when that was done, the Horse found to his dismay that in the man he had got a master for good.",
+        "zh": "可事成之后，马沮丧地发现，自己从此落了个永远的主人了。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-man-who-lost-his-spade",
+    "title": "The Man Who Lost His Spade",
+    "titleZh": "丢了铁锹的人",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Man was engaged in digging over his vineyard, and one day on coming to work he missed his Spade.",
+        "zh": "一个人翻挖自己的葡萄园，有一天来干活，发现铁锹不见了。"
+      },
+      {
+        "en": "Thinking it may have been stolen by one of his labourers, he questioned them closely, but they one and all denied any knowledge of it.",
+        "zh": "他心想许是被哪个雇工偷了，便仔细盘问，可他们一个个都推说不知道。"
+      },
+      {
+        "en": "He was not convinced by their denials, and insisted that they should all go to the town and take oath in a temple that they were not …",
+        "zh": "他不信他们的否认，坚持要他们全都进城，到神庙里宣誓说他们……"
+      },
+      {
+        "en": "… guilty of the theft.",
+        "zh": "没偷东西。"
+      },
+      {
+        "en": "This was because he had no great opinion of the simple country deities …",
+        "zh": "这是因为他不大看得起乡下那些朴实的土神……"
+      },
+      {
+        "en": "… but thought that the thief would not pass undetected by the shrewder gods of the town.",
+        "zh": "以为贼骗不过城里那些更精明的神。"
+      },
+      {
+        "en": "When they got inside the gates the first thing they heard was the town crier proclaiming a reward for information about a thief who had …",
+        "zh": "他们一进城门，头一件听见的，就是城里报事人宣告悬赏捉拿一个贼，说这贼……"
+      },
+      {
+        "en": "… stolen something from the city temple.",
+        "zh": "偷了城里的神庙。"
+      },
+      {
+        "en": "\"Well,\" said the Man to himself, \"it strikes me I had better go back home again.",
+        "zh": "「嗯，」那人自语道，「我看我还是回家去吧。"
+      },
+      {
+        "en": "If these town gods can't detect the thieves who steal from their own temples, it's scarcely likely they can tell me who stole my Spade.\"",
+        "zh": "城里的神连偷自己神庙的贼都查不出来，未必能告诉我谁偷了我的铁锹。」"
+      }
+    ]
+  },
+  {
+    "id": "aesop-runaway-slave",
+    "title": "The Runaway Slave",
+    "titleZh": "逃跑的奴隶",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Slave, being discontented with his lot, ran away from his master.",
+        "zh": "一个奴隶不满自己的处境，从主人那里逃跑了。"
+      },
+      {
+        "en": "He was soon missed by the latter, who lost no time in mounting his horse and setting out in pursuit of the fugitive.",
+        "zh": "主人很快发觉，立刻骑上马去追。"
+      },
+      {
+        "en": "He presently came up with him, and the Slave, in the hope of avoiding capture, slipped into a treadmill and hid himself there.",
+        "zh": "他很快就追上了，奴隶为了躲避抓捕，溜进踏车躲了起来。"
+      },
+      {
+        "en": "\"Aha,\" said his master, \"that's the very place for you, my man!\"",
+        "zh": "「啊哈，」主人大笑道，「伙计，那正是你该待的地方！」"
+      }
+    ]
+  },
+  {
+    "id": "aesop-serpent-and-eagle",
+    "title": "The Serpent and the Eagle",
+    "titleZh": "蛇与鹰",
+    "level": "CET-4",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "An Eagle swooped down upon a Serpent and seized it in his talons with the intention of carrying it off and devouring it.",
+        "zh": "一只鹰猛扑向一条蛇，用爪子抓住它，想把它带走吃掉。"
+      },
+      {
+        "en": "But the Serpent was too quick for him and had its coils round him in a moment …",
+        "zh": "可蛇比它更快，一转眼就把身子缠住了它……"
+      },
+      {
+        "en": "… and then there ensued a life-and-death struggle between the two.",
+        "zh": "两个随即展开一场生死搏斗。"
+      },
+      {
+        "en": "A countryman, who was a witness of the encounter, came to the assistance of the Eagle …",
+        "zh": "一个乡下人目睹了这场搏斗，便上前帮鹰……"
+      },
+      {
+        "en": "… and succeeded in freeing him from the Serpent and enabling him to escape.",
+        "zh": "把鹰从蛇的缠裹中解脱出来，让它逃了。"
+      },
+      {
+        "en": "In revenge the Serpent spat some of his poison into the man's drinking-horn.",
+        "zh": "蛇为了报仇，往那人的饮水角里吐了些毒液。"
+      },
+      {
+        "en": "Heated with his exertions, the man was about to slake his thirst with a draught from the horn …",
+        "zh": "那人出力出了汗，正要从角里喝一口解渴……"
+      },
+      {
+        "en": "… when the Eagle knocked it out of his hand, and spilled its contents upon the ground.",
+        "zh": "鹰却把角从他手里打落，里面的水洒了一地。"
+      },
+      {
+        "en": "One good turn deserves another.",
+        "zh": "善有善报。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-horse-and-ass",
+    "title": "The Horse and the Ass",
+    "titleZh": "马与驴",
+    "level": "CET-4",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Horse, proud of his fine harness, met an Ass on the high-road.",
+        "zh": "一匹马为它那副漂亮的挽具得意洋洋，在大路上遇到一头驴。"
+      },
+      {
+        "en": "As the Ass with his heavy burden moved slowly out of the way to let him pass, the Horse cried out impatiently that he could hardly resist …",
+        "zh": "驴驮着重货慢慢让到一边让它过去，马不耐烦地嚷道，它差点忍不住……"
+      },
+      {
+        "en": "… kicking him to make him move faster.",
+        "zh": "……踢驴一脚，让它走快点。"
+      },
+      {
+        "en": "The Ass held his peace, but did not forget the other's insolence.",
+        "zh": "驴忍气不作声，却没忘了对方的无礼。"
+      },
+      {
+        "en": "Not long afterwards the Horse became broken-winded, and was sold by his owner to a farmer.",
+        "zh": "没过多久，马患了气喘病，被主人卖给了农夫。"
+      },
+      {
+        "en": "One day, as he was drawing a dung-cart, he met the Ass again …",
+        "zh": "一天，它正拉着一辆粪车，又遇见了那头驴……"
+      },
+      {
+        "en": "… who in turn derided him and said, \"Aha! you never thought to come to this, did you, you who were so proud!",
+        "zh": "这回轮到驴嘲笑它，说：「啊哈！你这么骄傲的家伙，也没想到会落到这步田地吧！"
+      },
+      {
+        "en": "Where are all your gay trappings now?\"",
+        "zh": "你那一身光鲜的装饰如今都哪儿去了？」"
+      }
+    ]
+  },
+  {
+    "id": "aesop-grief-and-his-due",
+    "title": "Grief and His Due",
+    "titleZh": "悲伤与他的份",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "When Jupiter was assigning the various gods their privileges, it so happened that Grief was not present with the rest …",
+        "zh": "朱庇特分派各位神明的职分时，偏巧「悲伤」没在场……"
+      },
+      {
+        "en": "… but when all had received their share, he too entered and claimed his due.",
+        "zh": "等大家都领了各自的一份，它才进来，也要自己该得的那份。"
+      },
+      {
+        "en": "Jupiter was at a loss to know what to do, for there was nothing left for him.",
+        "zh": "朱庇特不知如何是好，因为已经没剩什么可给它的了。"
+      },
+      {
+        "en": "However, at last he decided that to him should belong the tears that are shed for the dead.",
+        "zh": "最后他决定，为死者流的眼泪就归「悲伤」。"
+      },
+      {
+        "en": "Thus it is the same with Grief as it is with the other gods.",
+        "zh": "于是「悲伤」跟别的神一样了。"
+      },
+      {
+        "en": "The more devoutly men render to him his due, the more lavish is he of that which he has to bestow.",
+        "zh": "人们越是虔诚地献上他应得的份，他赐予的也就越多。"
+      },
+      {
+        "en": "It is not well, therefore, to mourn long for the departed …",
+        "zh": "所以，为逝者长久哀悼并非好事……"
+      },
+      {
+        "en": "… else Grief, whose sole pleasure is in such mourning, will be quick to send fresh cause for tears.",
+        "zh": "否则「悲伤」——它唯一的乐趣就在这种哀悼——很快就会送来新的眼泪因由。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-goatherd-and-wild-goats",
+    "title": "The Goatherd and the Wild Goats",
+    "titleZh": "牧羊人与野山羊",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Goatherd was tending his goats out at pasture when he saw a number of Wild Goats approach and mingle with his flock.",
+        "zh": "一个牧羊人在野外放山羊，忽见几只野山羊走过来，混进了他的羊群。"
+      },
+      {
+        "en": "At the end of the day he drove them home and put them all into the pen together.",
+        "zh": "天黑时他把它们全赶回家，一起关进圈里。"
+      },
+      {
+        "en": "Next day the weather was so bad that he could not take them out as usual: so he kept them at home in the pen, and fed them there.",
+        "zh": "第二天天气太坏，不能像往常那样放出去：他就把它们留在圈里喂。"
+      },
+      {
+        "en": "He only gave his own goats enough food to keep them from starving, but he gave the Wild Goats as much as they could eat and more …",
+        "zh": "他只给自己的羊够活命的食，却给野山羊尽量吃，还多给……"
+      },
+      {
+        "en": "… for he was very anxious for them to stay, and he thought that if he fed them well they wouldn't want to leave him.",
+        "zh": "因为他巴不得它们留下，觉得喂得好它们就不会想走了。"
+      },
+      {
+        "en": "When the weather improved, he took them all out to pasture again …",
+        "zh": "天好了，他又把它们都赶出去放……"
+      },
+      {
+        "en": "… but no sooner had they got near the hills than the Wild Goats broke away from the flock and scampered off.",
+        "zh": "可它们刚走近山边，野山羊就离了群，撒腿跑了。"
+      },
+      {
+        "en": "The Goatherd was very much disgusted at this, and roundly abused them for their ingratitude.",
+        "zh": "牧羊人十分气恼，破口大骂它们忘恩负义。"
+      },
+      {
+        "en": "\"Rascals!\" he cried, \"to run away like that after the way I've treated you!\"",
+        "zh": "「混账东西！」他嚷道，「我这样待你们，你们竟就这么跑了！」"
+      },
+      {
+        "en": "Hearing this, one of them turned round and said, \"Oh, yes, you treated us all right--too well, in fact …",
+        "zh": "有一只听了，回过头来说：「噢，是，你待我们是不错——其实好过头了……"
+      },
+      {
+        "en": "… it was just that that put us on our guard.",
+        "zh": "正因为这样，我们才提防你。"
+      },
+      {
+        "en": "If you treat newcomers like ourselves so much better than your own flock, it's more than likely that, if another lot of strange goats …",
+        "zh": "你对外来的我们比对自家的羊好这么多，那多半，要是又来一群生羊……"
+      },
+      {
+        "en": "… joined yours, we should then be neglected in favour of the last comers.\"",
+        "zh": "跟你的羊合了群，我们就会被撇在一边，让位给后来的了。」"
+      }
+    ]
+  }
+]

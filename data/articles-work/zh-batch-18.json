@@ -1,0 +1,428 @@
+[
+  {
+    "id": "aesop-crow-and-swan",
+    "title": "The Crow and the Swan",
+    "titleZh": "乌鸦与天鹅",
+    "level": "CET-4",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Crow was filled with envy on seeing the beautiful white plumage of a Swan …",
+        "zh": "一只乌鸦看见天鹅美丽的白色羽毛，心里满是羡慕……"
+      },
+      {
+        "en": "… and thought it was due to the water in which the Swan constantly bathed and swam.",
+        "zh": "……以为那是因为天鹅总在那水里洗浴、游水的缘故。"
+      },
+      {
+        "en": "So he left the neighbourhood of the altars, where he got his living by picking up bits of the meat offered in sacrifice …",
+        "zh": "于是它离开了祭坛附近——它平时靠啄食祭品里剩下的肉块过活……"
+      },
+      {
+        "en": "… and went and lived among the pools and streams.",
+        "zh": "……跑到池塘和小溪边去住了。"
+      },
+      {
+        "en": "But though he bathed and washed his feathers many times a day, he didn't make them any whiter …",
+        "zh": "可尽管它一天洗好几次羽毛，也没把它们洗白一点……"
+      },
+      {
+        "en": "… and at last died of hunger into the bargain.",
+        "zh": "……最后还饿死了。"
+      },
+      {
+        "en": "You may change your habits, but not your nature.",
+        "zh": "你可以改变习惯，却改变不了本性。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-farmer-and-stork",
+    "title": "The Farmer and the Stork",
+    "titleZh": "农夫与鹳",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Farmer set some traps in a field which he had lately sown with corn, in order to catch the cranes which came to pick up the seed.",
+        "zh": "农夫在一块刚播了谷种的田里下了些套子，想捉那些来啄种子的鹤。"
+      },
+      {
+        "en": "When he returned to look at his traps he found several cranes caught, and among them a Stork, which begged to be let go …",
+        "zh": "他回来查看套子时，发现捉住了几只鹤，其中还有一只鹳，正求他放了自己……"
+      },
+      {
+        "en": "… and said, \"You ought not to kill me: I am not a crane, but a Stork, as you can easily see by my feathers …",
+        "zh": "……说：「您不该杀我：我不是鹤，是鹳，看我的羽毛就能看出来……"
+      },
+      {
+        "en": "… and I am the most honest and harmless of birds.\"",
+        "zh": "……而且我是最诚实、最无害的鸟。」"
+      },
+      {
+        "en": "But the Farmer replied, \"It's nothing to me what you are …",
+        "zh": "农夫却答道：「你是什么，我不管……"
+      },
+      {
+        "en": "… I find you among these cranes, who ruin my crops, and, like them, you shall suffer.\"",
+        "zh": "……我发现你跟这些糟蹋我庄稼的鹤在一起，就得跟它们一样受罚。」"
+      },
+      {
+        "en": "If you choose bad companions no one will believe that you are anything but bad yourself.",
+        "zh": "要是你挑坏伙伴，就没人会相信你自己不是坏人。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-grasshopper-and-owl",
+    "title": "The Grasshopper and the Owl",
+    "titleZh": "蚱蜢与猫头鹰",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "An Owl, who lived in a hollow tree, was in the habit of feeding by night and sleeping by day …",
+        "zh": "一只住在树洞里的猫头鹰，习惯夜里觅食、白天睡觉……"
+      },
+      {
+        "en": "… but her slumbers were greatly disturbed by the chirping of a Grasshopper, who had taken up his abode in the branches.",
+        "zh": "……可它的睡眠被一只在枝头安家的蚱蜢的叫声搅得很不安稳。"
+      },
+      {
+        "en": "She begged him repeatedly to have some consideration for her comfort, but the Grasshopper, if anything, only chirped the louder.",
+        "zh": "它一再恳求它体谅一下自己的安宁，可蚱蜢反倒叫得更响了。"
+      },
+      {
+        "en": "At last the Owl could stand it no longer, but determined to rid herself of the pest by means of a trick.",
+        "zh": "猫头鹰终于忍不下去了，决定用个计策除掉这个讨厌的家伙。"
+      },
+      {
+        "en": "Addressing herself to the Grasshopper, she said in her pleasantest manner, \"As I cannot sleep for your song, which, believe me, is as …",
+        "zh": "它和颜悦色地对蚱蜢说：「你的歌声弄得我睡不着，说实话，那歌声就像……"
+      },
+      {
+        "en": "… sweet as the notes of Apollo's lyre, I have a mind to taste some nectar, which Minerva gave me the other day.",
+        "zh": "……阿波罗的七弦琴一样悦耳，我很想尝一点密涅瓦前几天送给我的琼浆。"
+      },
+      {
+        "en": "Won't you come in and join me?\"",
+        "zh": "你进来跟我一起喝一杯，好不好？」"
+      },
+      {
+        "en": "The Grasshopper was flattered by the praise of his song, and his mouth, too, watered at the mention of the delicious drink …",
+        "zh": "蚱蜢听了对自己歌声的称赞，得意起来，听到那美酒更是馋得流口水……"
+      },
+      {
+        "en": "… so he said he would be delighted.",
+        "zh": "……便说它乐意之至。"
+      },
+      {
+        "en": "No sooner had he got inside the hollow where the Owl was sitting than she pounced upon him and ate him up.",
+        "zh": "它刚钻进猫头鹰坐着的树洞，猫头鹰就扑上去把它吃掉了。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-cobbler-turned-doctor",
+    "title": "The Cobbler Turned Doctor",
+    "titleZh": "鞋匠改行当医生",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A very unskilful Cobbler, finding himself unable to make a living at his trade, gave up mending boots and took to doctoring instead.",
+        "zh": "一个手艺很差的鞋匠，靠本行糊不了口，就丢下补鞋的活计，改行当起了医生。"
+      },
+      {
+        "en": "He gave out that he had the secret of a universal antidote against all poisons …",
+        "zh": "他宣称自己掌握一种能解百毒的秘方……"
+      },
+      {
+        "en": "… and acquired no small reputation, thanks to his talent for puffing himself.",
+        "zh": "……仗着会吹嘘自己，居然也小有名气。"
+      },
+      {
+        "en": "One day, however, he fell very ill; and the King of the country bethought him that he would test the value of his remedy.",
+        "zh": "可有一天，他病得厉害；这个国家的国王便想试试他的药到底有多大功效。"
+      },
+      {
+        "en": "Calling, therefore, for a cup, he poured out a dose of the antidote, and, under pretence of mixing poison with it, added a little water …",
+        "zh": "于是国王叫人拿来一只杯子，倒出一剂解毒药，假装往里面掺了点毒，加了些水……"
+      },
+      {
+        "en": "… and commanded him to drink it.",
+        "zh": "……然后命令他喝下去。"
+      },
+      {
+        "en": "Terrified by the fear of being poisoned, the Cobbler confessed that he knew nothing about medicine, and that his antidote was worthless.",
+        "zh": "鞋匠怕被毒死，吓坏了，坦白说自己根本不懂医术，那解毒药一文不值。"
+      },
+      {
+        "en": "Then the King summoned his subjects and addressed them as follows: \"What folly could be greater than yours?",
+        "zh": "国王便把臣民召集起来，这样说道：「还有什么比你们更愚蠢的？"
+      },
+      {
+        "en": "Here is this Cobbler to whom no one will send his boots to be mended, and yet you have not hesitated to entrust him with your lives!\"",
+        "zh": "就是这位鞋匠，没人肯把靴子送去给他补，可你们却毫不犹豫地把自己的性命交给了他！」"
+      }
+    ]
+  },
+  {
+    "id": "aesop-belly-and-members",
+    "title": "The Belly and the Members",
+    "titleZh": "肚子与四肢",
+    "level": "CET-4",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "The Members of the Body once rebelled against the Belly.",
+        "zh": "身体的各个器官曾起来反抗肚子。"
+      },
+      {
+        "en": "\"You,\" they said to the Belly, \"live in luxury and sloth, and never do a stroke of work …",
+        "zh": "它们对肚子说：「你过着奢华懒散的日子，一点活也不干……"
+      },
+      {
+        "en": "… while we not only have to do all the hard work there is to be done, but are actually your slaves and have to minister to all your wants.",
+        "zh": "……而我们不但得干所有的苦活累活，实际上还是你的奴仆，得伺候你的一切需要。"
+      },
+      {
+        "en": "Now, we will do so no longer, and you can shift for yourself for the future.\"",
+        "zh": "从今往后，我们不干了，你自己想办法过活吧。」"
+      },
+      {
+        "en": "They were as good as their word, and left the Belly to starve.",
+        "zh": "它们说到做到，撇下肚子让它挨饿。"
+      },
+      {
+        "en": "The result was just what might have been expected …",
+        "zh": "结果正如预料的那样……"
+      },
+      {
+        "en": "… the whole Body soon began to fail, and the Members and all shared in the general collapse.",
+        "zh": "……整个身体很快垮了下来，四肢和所有器官也都跟着一起垮了。"
+      },
+      {
+        "en": "And then they saw too late how foolish they had been.",
+        "zh": "这时它们才发觉自己有多蠢，可已经太迟了。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-bald-man-and-fly",
+    "title": "The Bald Man and the Fly",
+    "titleZh": "秃子与苍蝇",
+    "level": "CET-4",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Fly settled on the head of a Bald Man and bit him.",
+        "zh": "一只苍蝇落在秃子的头上，咬了他一口。"
+      },
+      {
+        "en": "In his eagerness to kill it, he hit himself a smart slap.",
+        "zh": "他急着要打死它，朝自己重重地扇了一巴掌。"
+      },
+      {
+        "en": "But the Fly escaped, and said to him in derision, \"You tried to kill me for just one little bite …",
+        "zh": "苍蝇却逃走了，讥笑他说：「为了一小口叮咬，你就想弄死我……"
+      },
+      {
+        "en": "… what will you do to yourself now, for the heavy smack you have just given yourself?\"",
+        "zh": "……刚才你给自己那么重的一巴掌，现在又要怎样处置自己呢？」"
+      },
+      {
+        "en": "\"Oh, for that blow I bear no grudge,\" he replied, \"for I never intended myself any harm …",
+        "zh": "「噢，那一下我不计较，」他答道，「因为我从没想过要害自己……"
+      },
+      {
+        "en": "… but as for you, you contemptible insect, who live by sucking human blood, I'd have borne a good deal more than that for the …",
+        "zh": "……至于你，你这靠吸人血过活的可鄙小虫，我宁愿多挨几下，只为……"
+      },
+      {
+        "en": "… satisfaction of dashing the life out of you!\"",
+        "zh": "……亲手送掉你的小命！」"
+      }
+    ]
+  },
+  {
+    "id": "aesop-travellers-and-plane-tree",
+    "title": "The Travellers and the Plane-tree",
+    "titleZh": "旅人与悬铃木",
+    "level": "CET-4",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "Two Travellers were walking along a bare and dusty road in the heat of a summer's day.",
+        "zh": "两个旅人在盛夏的酷热里，沿着一条光秃秃、满是尘土的小路走着。"
+      },
+      {
+        "en": "Coming presently to a Plane-tree, they joyfully turned aside to shelter from the burning rays of the sun in the deep shade of its …",
+        "zh": "不久他们来到一棵悬铃木旁，高兴地拐到一边，在它浓密的树荫里躲避灼热的阳光……"
+      },
+      {
+        "en": "… spreading branches.",
+        "zh": "……那伸展的枝叶下。"
+      },
+      {
+        "en": "As they rested, looking up into the tree, one of them remarked to his companion, \"What a useless tree the Plane is!",
+        "zh": "他们歇着，抬头望着树，其中一个对同伴说：「这悬铃木真是棵没用的树！"
+      },
+      {
+        "en": "It bears no fruit and is of no service to man at all.\"",
+        "zh": "它不结果子，对人一点用处也没有。」"
+      },
+      {
+        "en": "The Plane-tree interrupted him with indignation.",
+        "zh": "悬铃木愤愤地打断了他。"
+      },
+      {
+        "en": "\"You ungrateful creature!\" it cried: \"you come and take shelter under me from the scorching sun …",
+        "zh": "「你这忘恩负义的东西！」它嚷道，「你们跑来躲在我的树荫下，避开烈日……"
+      },
+      {
+        "en": "… and then, in the very act of enjoying the cool shade of my foliage, you abuse me and call me good for nothing!\"",
+        "zh": "……一边享受着我枝叶的清凉，一边却骂我，说我毫无用处！」"
+      },
+      {
+        "en": "Many a service is met with ingratitude.",
+        "zh": "许多好心往往换来忘恩负义。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-man-and-his-two-sweethearts",
+    "title": "The Man and His Two Sweethearts",
+    "titleZh": "男人与两个情人",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "A Man of middle age, whose hair was turning grey, had two Sweethearts, an old woman and a young one.",
+        "zh": "一个头发开始花白的半老男人，有两个情人：一个年纪大的，一个年轻的。"
+      },
+      {
+        "en": "The elder of the two didn't like having a lover who looked so much younger than herself …",
+        "zh": "年纪大的那个不喜欢自己的情人显得比自己年轻太多……"
+      },
+      {
+        "en": "… so, whenever he came to see her, she used to pull the dark hairs out of his head to make him look old.",
+        "zh": "……所以每回他来看她，她就拔掉他头上的黑发，让他显老。"
+      },
+      {
+        "en": "The younger, on the other hand, didn't like him to look so much older than herself …",
+        "zh": "那年轻的呢，又不喜欢他显得比自己老太多……"
+      },
+      {
+        "en": "… and took every opportunity of pulling out the grey hairs, to make him look young.",
+        "zh": "……一有机会就拔他的白发，让他显得年轻。"
+      },
+      {
+        "en": "Between them, they left not a hair in his head, and he became perfectly bald.",
+        "zh": "在她们俩的摆弄下，他头上没剩一根头发，成了个彻底的秃子。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-eagle-jackdaw-and-shepherd",
+    "title": "The Eagle, the Jackdaw, and the Shepherd",
+    "titleZh": "鹰、寒鸦与牧羊人",
+    "level": "CET-4",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "One day a Jackdaw saw an Eagle swoop down on a lamb and carry it off in its talons.",
+        "zh": "一天，一只寒鸦看见一只鹰俯冲下来，用爪子抓起一只羊羔飞走了。"
+      },
+      {
+        "en": "\"My word,\" said the Jackdaw, \"I'll do that myself.\"",
+        "zh": "「哎呀，」寒鸦说，「我也要这么干。」"
+      },
+      {
+        "en": "So it flew high up into the air, and then came shooting down with a great whirring of wings on to the back of a big ram.",
+        "zh": "于是它高高飞起，然后翅膀呼呼作响，直扑到一只大公羊的背上。"
+      },
+      {
+        "en": "It had no sooner alighted than its claws got caught fast in the wool, and nothing it could do was of any use …",
+        "zh": "它刚一落下，爪子就牢牢缠在羊毛里，怎么挣扎也没用……"
+      },
+      {
+        "en": "… there it stuck, flapping away, and only making things worse instead of better.",
+        "zh": "……它就这样卡在那里，扑腾个不停，结果越弄越糟。"
+      },
+      {
+        "en": "By and by up came the Shepherd.",
+        "zh": "不一会儿，牧羊人走了过来。"
+      },
+      {
+        "en": "\"Oho,\" he said, \"so that's what you'd be doing, is it?\"",
+        "zh": "「哦嗬，」他说，「原来你想干这个呀，是不是？」"
+      },
+      {
+        "en": "And he took the Jackdaw, and clipped its wings and carried it home to his children.",
+        "zh": "于是他抓住寒鸦，剪短了它的翅膀，把它带回家给孩子们玩。"
+      },
+      {
+        "en": "It looked so odd that they didn't know what to make of it.",
+        "zh": "它看上去怪模怪样，孩子们都不知道该拿它怎么办。"
+      },
+      {
+        "en": "\"What sort of bird is it, father?\" they asked.",
+        "zh": "「爸爸，这是什么鸟呀？」他们问。"
+      },
+      {
+        "en": "\"It's a Jackdaw,\" he replied, \"and nothing but a Jackdaw: but it wants to be taken for an Eagle.\"",
+        "zh": "「是只寒鸦，」他答道，「不折不扣的寒鸦，可它偏想让人当成鹰。」"
+      },
+      {
+        "en": "If you attempt what is beyond your power, your trouble will be wasted and you court not only misfortune but ridicule.",
+        "zh": "要是你硬做力不能及的事，白费力气不说，还会招来不幸和嘲笑。"
+      }
+    ]
+  },
+  {
+    "id": "aesop-archer-and-lion",
+    "title": "The Archer and the Lion",
+    "titleZh": "弓箭手与狮子",
+    "level": "CET-6",
+    "author": "Aesop",
+    "sentences": [
+      {
+        "en": "An Archer went up into the hills to get some sport with his bow …",
+        "zh": "一个弓箭手带着弓到山里去打猎寻乐……"
+      },
+      {
+        "en": "… and all the animals fled at the sight of him with the exception of the Lion, who stayed behind and challenged him to fight.",
+        "zh": "……所有的动物一见到他就逃走了，只有狮子留下来，向他挑战决斗。"
+      },
+      {
+        "en": "But he shot an arrow at the Lion and hit him, and said, \"There, you see what my messenger can do …",
+        "zh": "可他朝狮子射了一箭，射中了，说：「看，你瞧见我的信使有多大本事了吧……"
+      },
+      {
+        "en": "… just you wait a moment and I'll tackle you myself.\"",
+        "zh": "……你稍等一会儿，我亲自来收拾你。」"
+      },
+      {
+        "en": "The Lion, however, when he felt the sting of the arrow, ran away as fast as his legs could carry him.",
+        "zh": "可狮子一感到箭的刺痛，就撒腿拼命逃走了。"
+      },
+      {
+        "en": "A fox, who had seen it all happen, said to the Lion, \"Come, don't be a coward: why don't you stay and show fight?\"",
+        "zh": "一只狐狸目睹了这一切，对狮子说：「喂，别当胆小鬼呀，怎么不留下来应战呢？」"
+      },
+      {
+        "en": "But the Lion replied, \"You won't get me to stay, not you …",
+        "zh": "狮子答道：「你别想让我留下，没门儿……"
+      },
+      {
+        "en": "… why, when he sends a messenger like that before him, he must himself be a terrible fellow to deal with.\"",
+        "zh": "……他派来的信使都这么厉害，他本人该是个多难对付的家伙。」"
+      },
+      {
+        "en": "Give a wide berth to those who can do damage at a distance.",
+        "zh": "对能在远处伤人的家伙，要敬而远之。"
+      }
+    ]
+  }
+]
