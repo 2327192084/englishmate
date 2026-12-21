@@ -71,6 +71,10 @@ contextBridge.exposeInMainWorld('englishmate', {
     cacheInfo: () => ipcRenderer.invoke('englishmate:media-cache-info'),
     /** 清空转码缓存 { ok, removed, bytes } */
     clearCache: () => ipcRenderer.invoke('englishmate:media-clear-cache'),
+    /** 给远程媒体地址（RSS enclosure）签发同源播放 URL；返回 { ok, url } 或 { ok:false, error } */
+    registerRemote: (url, type) => ipcRenderer.invoke('englishmate:media-register-remote', url, type),
+    /** 主进程抓取 RSS / Atom 文本（绕过 CORS）；返回 { ok, text, finalUrl? } 或 { ok:false, error } */
+    fetchFeed: (url) => ipcRenderer.invoke('englishmate:media-fetch-url', url),
     /**
      * 订阅转码任务进度事件：{ jobId, cacheKey, state:'running'|'done'|'error'|'cancelled', progress, speed?, url?, error? }
      * 返回取消订阅函数。

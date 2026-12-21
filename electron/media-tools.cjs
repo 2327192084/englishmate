@@ -203,7 +203,8 @@ function containerFamily(fileName, container) {
 function decidePlayback(probe, fileName) {
   const v = String((probe && probe.videoCodec) || '').toLowerCase();
   const a = String((probe && probe.audioCodec) || '').toLowerCase();
-  if (!v) return 'audio-only';
+  // 纯音频（无视频流）：直接播放原文件（mp3 / m4a / aac / wav / flac / ogg 等 Chromium 自带解码）
+  if (!v) return probe && probe.hasAudio ? 'direct' : 'transcode';
   const fam = containerFamily(fileName, probe.container);
   if (fam === 'mp4' || fam === 'webm') {
     const vOk = fam === 'mp4' ? ['h264', 'vp9', 'av1'] : ['vp8', 'vp9', 'av1'];
@@ -336,7 +337,7 @@ class MediaJobManager {
       const pr = await probeFile(this.ffprobe, abs);
       if (!pr.ok) return { ok: false, error: pr.error };
       const mode = decidePlayback(pr.probe, fileName || path.basename(abs));
-      if (mode === 'audio-only') return { ok: false, error: '没有视频流：只支持视频文件' };
+      if (mode === 'audio-only') return { ok: true, mode: 'direct', url: this.urlForFile(abs) };
       if (mode === 'direct') {
         return { ok: true, mode, url: this.urlForFile(abs) };
       }

@@ -1,10 +1,10 @@
 /**
  * 看剧学习：根据 ffprobe 探测结果决定播放方式（纯函数）。
  *
- *  - direct    浏览器/Electron 自带解码器可直接播放，不生成副本
+ *  - direct    浏览器/Electron 自带解码器可直接播放，不生成副本（含纯音频文件）
  *  - remux     视频/音频编码本身能播，只是容器（mkv / ts / flv…）不认，`-c copy` 换封装
  *  - transcode 编码或容器都不兼容，需要重编码为 H.264 + AAC 的 MP4
- *  - audio-only 没有视频流（不支持）
+ *  - audio-only 仅保留作兼容值：纯音频在 decidePlayback 里直接走 direct 播放
  */
 import type { MediaProbe } from '@/types';
 
@@ -34,7 +34,8 @@ function containerFamily(fileName: string | undefined, container: string): 'mp4'
 export function decidePlayback(probe: Pick<MediaProbe, 'videoCodec' | 'audioCodec' | 'hasAudio' | 'container'>, fileName?: string): PlaybackMode {
   const v = String(probe.videoCodec || '').toLowerCase();
   const a = String(probe.audioCodec || '').toLowerCase();
-  if (!v) return 'audio-only';
+  // 纯音频（无视频流）：Chromium/Electron 自带解码器，直接播放原文件
+  if (!v) return probe.hasAudio ? 'direct' : 'transcode';
   const fam = containerFamily(fileName, probe.container);
 
   if (fam === 'mp4' || fam === 'webm') {

@@ -91,6 +91,10 @@ export interface DesktopMediaBridge {
   clearCache: () => Promise<{ ok: boolean; removed: number; bytes: number }>;
   /** 订阅主进程推送的转码任务事件；返回取消订阅函数 */
   onJob: (cb: (ev: MediaJobEvent) => void) => () => void;
+  /** 给远程媒体地址（RSS enclosure）签发同源播放 URL */
+  registerRemote: (url: string, type?: string) => Promise<{ ok: boolean; url?: string; error?: string }>;
+  /** 主进程抓取 RSS / Atom 文本（绕过 CORS） */
+  fetchFeed: (url: string) => Promise<{ ok: boolean; text?: string; finalUrl?: string; error?: string }>;
 }
 
 export function desktopMedia(): DesktopMediaBridge | null {
@@ -148,7 +152,11 @@ export async function patchMediaItem(id: string, patch: Partial<MediaItem>): Pro
 export async function deleteMediaItem(id: string): Promise<void> {
   clearSessionVideo(id);
   clearLocalMediaProgress(id);
-  await db.mediaItems.delete(id);
+  const lessons = (await db.mediaLessons.toArray()).filter((l) => l.itemId === id);
+  await db.transaction('rw', [db.mediaItems, db.mediaLessons], async () => {
+    await db.mediaItems.delete(id);
+    if (lessons.length) await db.mediaLessons.bulkDelete(lessons.map((l) => l.id));
+  });
 }
 
 /** 桌面端：按规范化路径找已有条目（含没有 sourceKey 的旧条目） */

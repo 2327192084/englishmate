@@ -459,6 +459,74 @@ export interface MediaItem {
   /** 续播进度 */
   progress?: { currentTime: number; cueIndex?: number; updatedAt: number };
   createdAt: number;
+  /** 媒体类型：缺省按探测结果推断（有视频流为 video） */
+  kind?: 'video' | 'audio';
+  /** 来源：本机文件（缺省）或 RSS 订阅 */
+  origin?: 'local' | 'rss';
+  /** RSS / 远程音频地址（桌面端经主进程 `__remote__/<token>` 流式回传） */
+  remoteUrl?: string;
+  /** 所属订阅 id（RSS 来源时） */
+  feedId?: string;
+  /** RSS episode guid（订阅刷新去重用） */
+  guid?: string;
+  /** 封面图地址（RSS / itunes:image） */
+  coverUrl?: string;
+  /** 发布日期（ISO 字符串，RSS pubDate） */
+  publishedAt?: string;
+}
+
+/** 一条 RSS / Atom 订阅条目 */
+export interface RssEpisode {
+  guid: string;
+  title: string;
+  /** 媒体文件地址（enclosure / link） */
+  url: string;
+  /** MIME 类型，audio/* 或 video/* */
+  type?: string;
+  /** 时长（秒） */
+  duration?: number;
+  publishedAt?: string;
+  description?: string;
+}
+
+/** 一个 RSS / Atom 订阅源（播客电台、节目） */
+export interface RssFeed {
+  id: string;
+  url: string;
+  title: string;
+  description?: string;
+  imageUrl?: string;
+  siteUrl?: string;
+  episodes: RssEpisode[];
+  lastFetchedAt: number;
+  createdAt: number;
+}
+
+/**
+ * 片段精练：对某集媒体的一段连续字幕做「循环 → 跟读 → 盲听」练习。
+ * id = `${itemId}:${fromCue}-${toCue}`，同一段字幕只保留一份记录。
+ */
+export interface MediaLesson {
+  id: string;
+  itemId: string;
+  /** 起始字幕下标（含） */
+  fromCue: number;
+  /** 结束字幕下标（含） */
+  toCue: number;
+  /** 六步法的当前步骤下标 0..5 */
+  step: number;
+  /** 当前步骤已循环次数 */
+  loops: number;
+  /** 当前步骤目标循环次数（0 表示该步不计数、由用户手动进入下一步） */
+  targetLoops: number;
+  /** 是否掌握 */
+  mastery: 'learning' | 'mastered';
+  /** 下一次复习时间戳（毫秒）；掌握后按 1/3/7/14/30/60 天排期 */
+  dueAt?: number;
+  /** 已完成复习次数（用于排期间隔递增） */
+  reps?: number;
+  createdAt: number;
+  updatedAt: number;
 }
 
 /** ---------- 成就 ---------- */

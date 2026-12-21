@@ -58,10 +58,16 @@ describe('decidePlayback', () => {
     ).toBe('transcode');
   });
 
-  it('没有视频流 → audio-only', () => {
+  it('没有视频流但有音频 → 音频直接播放', () => {
     expect(
       decidePlayback({ ...base, container: 'mp3', videoCodec: '', audioCodec: 'mp3' }, 'a.mp3'),
-    ).toBe('audio-only');
+    ).toBe('direct');
+  });
+
+  it('既没有视频流也没有音频流 → 转码失败兜底', () => {
+    expect(
+      decidePlayback({ ...base, hasAudio: false, container: 'mp3', videoCodec: '', audioCodec: '' }, 'a.mp3'),
+    ).toBe('transcode');
   });
 
   it('无文件名时按容器判断：webm vp8+vorbis 直接播放', () => {

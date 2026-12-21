@@ -52,15 +52,29 @@ import { clampMediaTime, makeDesktopSourceKey, makeWebSourceKey } from '@/lib/me
 import { player } from '@/lib/playerState';
 import type { PlayerState } from '@/lib/playerState';
 import { loadArticleGlossary, lookupArticleWord } from '@/data/articleGlossary';
+import { resolveRemoteUrl } from '@/data/rss';
+import type { ShadowStep } from '@/lib/shadowing';
 import { speak } from '@/lib/speech';
 import { Chip, EmptyState, Progress, Segmented, Skeleton } from '@/components/ui';
 import { IconTrash } from '@/components/Icons';
+import RssPanel from '@/components/RssPanel';
+import ShadowingPanel from '@/components/ShadowingPanel';
+import ClipRecorder from '@/components/ClipRecorder';
 
 /* ── 小工具 ─────────────────────────────────────────────────────────────── */
 
 /** 拖入导入时识别的文件后缀（与主进程白名单保持一致） */
 const VIDEO_FILE_EXTS = new Set(['mp4', 'm4v', 'webm', 'mov', 'mkv', 'avi', 'ts', 'flv', 'mpg', 'mpeg', 'wmv', 'ogv']);
+const AUDIO_FILE_EXTS = new Set(['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg']);
+const MEDIA_FILE_EXTS = new Set([...VIDEO_FILE_EXTS, ...AUDIO_FILE_EXTS]);
 const SUBTITLE_FILE_EXTS = new Set(['srt', 'vtt', 'ass', 'ssa']);
+
+/** 根据文件名 / 探测结果判断是否纯音频 */
+function mediaKindOf(name: string, probe?: MediaProbe): 'video' | 'audio' {
+  if (AUDIO_FILE_EXTS.has(extsLower(name))) return 'audio';
+  if (probe && !String(probe.videoCodec || '').trim()) return 'audio';
+  return 'video';
+}
 
 function extsLower(name: string): string {
   const i = name.lastIndexOf('.');
@@ -264,6 +278,15 @@ export default function MediaPage() {
   const [follow, setFollow] = useState(true);
   const listRef = useRef<HTMLDivElement>(null);
 
+  const [tab, setTab] = useState<'library' | 'rss'>('library');
+  const [shadowStep, setShadowStep] = useState<ShadowStep | null>(null);
+  const [shadowActive, setShadowActive] = useState(false);
+
+  /* 留白跟读：到当前句末尾暂停 gapSec 秒 → 自动跳到下一句起点继续播 */
+  const gapTimerRef = useRef<number | null>(null);
+  const gapNextStartRef = useRef<number | null>(null);
+  const gapPauseRef = useRef(false);
+
   const videoInputRef = useRef<HTMLInputElement>(null);
   const subtitleInputRef = useRef<HTMLInputElement>(null);
   const reselectInputRef = useRef<HTMLInputElement>(null);
@@ -278,8 +301,24 @@ export default function MediaPage() {
     [cues, curIdx, ps.time],
   );
 
+  const clearGap = useCallback(() => {
+    if (gapTimerRef.current !== null) {
+      window.clearTimeout(gapTimerRef.current);
+      gapTimerRef.current = null;
+    }
+    gapNextStartRef.current = null;
+  }, []);
+  useEffect(() => () => clearGap(), [clearGap]);
+  /* 切集 / 关闭留白跟读 / 进入片段精练时取消挂起的留白计时 */
+  useEffect(() => {
+    if (!ps.shadowGap || shadowActive) clearGap();
+  }, [ps.shadowGap, shadowActive, clearGap]);
+  useEffect(() => {
+    clearGap();
+  }, [active?.id, clearGap]);
+
   cuesRef.current = cues;
-  loopCueRef.current = loopCue;
+  loopCueRef.current = loopCue && !shadowActive;
   currentCueRef.current = currentCue;
   activeIdRef.current = active?.id ?? null;
 
@@ -425,6 +464,21 @@ export default function MediaPage() {
           fail(r.error ?? '准备播放失败');
         })
         .catch((err) => fail(err instanceof Error ? err.message : '准备播放失败'));
+    } else if (active.origin === 'rss' && active.remoteUrl) {
+      /* RSS / 远程媒体：经主进程 __remote__ 代理（支持 Range），Web 端直接使用远端地址 */
+      void resolveRemoteUrl(active)
+        .then((r) => {
+          if (cancelled) return;
+          if (r.url) {
+            setPrep(null);
+            setVideoUrl(r.url);
+          } else {
+            setPrep({ phase: 'error', error: r.error ?? '无法连接该订阅源', progress: 0 });
+          }
+        })
+        .catch((err) => {
+          if (!cancelled) setPrep({ phase: 'error', error: err instanceof Error ? err.message : '无法连接该订阅源', progress: 0 });
+        });
     } else {
       const u = getSessionVideo(active.id);
       if (u) {
@@ -439,7 +493,7 @@ export default function MediaPage() {
       cancelled = true;
       offJob?.();
     };
-  }, [active?.id, active?.videoPath, prepNonce]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active?.id, active?.videoPath, active?.remoteUrl, prepNonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* 把 <video> 绑定到播放器状态仓库 */
   useEffect(() => {
@@ -634,7 +688,8 @@ export default function MediaPage() {
     setSubPick(null);
     setExtract(null);
     setToast(null);
-  }, [readSiblingSubtitles]);
+    void refreshList();
+  }, [readSiblingSubtitles, refreshList]);
 
   const goBack = useCallback(async () => {
     await saveNow();
@@ -643,6 +698,8 @@ export default function MediaPage() {
     setSelected(null);
     setSubPick(null);
     setExtract(null);
+    setShadowStep(null);
+    setShadowActive(false);
     void refreshList();
   }, [refreshList, saveNow]);
 
@@ -699,13 +756,15 @@ export default function MediaPage() {
       subtitlePath: string | null,
     ) => {
       const sourceKey = makeDesktopSourceKey(picked.path);
+      const kind = mediaKindOf(picked.name, probe);
       const existing = await findMediaItemByPath(picked.path);
       if (existing) {
-        // 同一视频重新导入：复用原条目（续播进度保留），只在本次带了字幕时更新字幕/路径
+        // 同一视频/音频重新导入：复用原条目（续播进度保留），只在本次带了字幕时更新字幕/路径
         const patch: Partial<MediaItem> = {
           sourceKey,
           videoPath: picked.path,
           fileName: picked.name,
+          kind,
           duration: probe?.duration ?? existing.duration,
         };
         if (subtitleName !== undefined) {
@@ -736,6 +795,8 @@ export default function MediaPage() {
         subtitlePath: null,
         probe,
         duration: probe?.duration,
+        kind,
+        origin: 'local',
         cues: parsed,
         createdAt: Date.now(),
       };
@@ -894,11 +955,12 @@ export default function MediaPage() {
         }
       }
       const sourceKey = makeWebSourceKey({ name: vf.name, size: vf.size, lastModified: vf.lastModified });
+      const kind = mediaKindOf(vf.name);
       const existing = await findMediaItemByWebFile(vf);
       let item: MediaItem;
       if (existing) {
         // 同一个文件重新导入：复用原条目（续播进度保留），本次带字幕才更新字幕
-        const patch: Partial<MediaItem> = { sourceKey, fileName: vf.name, videoPath: null };
+        const patch: Partial<MediaItem> = { sourceKey, fileName: vf.name, videoPath: null, kind };
         if (subOk && subFile) {
           patch.subtitleName = subFile.name;
           patch.subtitlePath = null;
@@ -920,6 +982,8 @@ export default function MediaPage() {
           fileName: vf.name,
           videoPath: null,
           subtitlePath: null,
+          kind,
+          origin: 'local',
           cues: parsed,
           createdAt: Date.now(),
         };
@@ -1152,10 +1216,10 @@ export default function MediaPage() {
           path: d.getPathForFile(f),
           ext: extsLower(f.name),
         }));
-        const videos = entries.filter((x) => x.path && VIDEO_FILE_EXTS.has(x.ext));
+        const videos = entries.filter((x) => x.path && MEDIA_FILE_EXTS.has(x.ext));
         const subs = entries.filter((x) => x.path && SUBTITLE_FILE_EXTS.has(x.ext));
         if (videos.length === 0 && subs.length === 0) {
-          setToast('未识别到本地视频或字幕文件（支持 mp4 / webm / mov / mkv / avi… 与 SRT / VTT / ASS）');
+          setToast('未识别到本地视频 / 音频或字幕文件（支持 mp4 / webm / mov / mkv / avi… mp3 / m4a / wav… 与 SRT / VTT / ASS）');
           return;
         }
         if (videos.length > 0) {
@@ -1165,7 +1229,7 @@ export default function MediaPage() {
             subs[0] ? { path: subs[0].path, name: subs[0].name } : null,
           );
           if (videos.length > 1) {
-            setToast(`一次导入一个视频：已导入「${stripExt(v.name)}」，其余 ${videos.length - 1} 个请再拖一次`);
+            setToast(`一次导入一个文件：已导入「${stripExt(v.name)}」，其余 ${videos.length - 1} 个请再拖一次`);
           }
           return;
         }
@@ -1176,12 +1240,12 @@ export default function MediaPage() {
         }
         return;
       }
-      const videoFiles = files.filter((f) => VIDEO_FILE_EXTS.has(extsLower(f.name)));
+      const videoFiles = files.filter((f) => MEDIA_FILE_EXTS.has(extsLower(f.name)));
       const subFiles = files.filter((f) => SUBTITLE_FILE_EXTS.has(extsLower(f.name)));
       if (videoFiles.length > 0) {
         await importWebVideoFile(videoFiles[0], subFiles[0] ?? null);
         if (videoFiles.length > 1) {
-          setToast(`一次导入一个视频：已导入「${stripExt(videoFiles[0].name)}」，其余 ${videoFiles.length - 1} 个请再拖一次`);
+          setToast(`一次导入一个文件：已导入「${stripExt(videoFiles[0].name)}」，其余 ${videoFiles.length - 1} 个请再拖一次`);
         }
         return;
       }
@@ -1193,7 +1257,7 @@ export default function MediaPage() {
         }
         return;
       }
-      setToast('未识别到视频或字幕文件（支持 mp4 / webm / mov / mkv / avi… 与 SRT / VTT / ASS）');
+      setToast('未识别到视频 / 音频或字幕文件（支持 mp4 / webm / mov / mkv / avi… mp3 / m4a / wav… 与 SRT / VTT / ASS）');
     },
     [active, applyDesktopSubtitle, attachWebSubtitle, importDesktopVideo, importWebVideoFile],
   );
@@ -1277,28 +1341,49 @@ export default function MediaPage() {
           <div className="rounded-2xl border-2 border-dashed border-accent bg-surface px-8 py-6 text-center shadow-xl">
             <div className="text-base font-semibold text-ink">松开以导入</div>
             <div className="mt-1 text-xs text-muted">
-              视频（mp4 / webm / mov / mkv / avi…）与字幕（SRT / VTT / ASS）可一起拖入并自动配对
+              视频（mp4 / webm / mov / mkv / avi…）、音频（mp3 / m4a / wav…）与字幕（SRT / VTT / ASS）可一起拖入并自动配对
             </div>
           </div>
         </div>
       )}
       <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold text-ink">看剧学习</h1>
+          <h1 className="text-xl font-semibold text-ink">看剧学习 · 原声媒体</h1>
           <p className="mt-1 text-sm text-muted">
-            本地美剧 + 字幕：点台词里的词查释义、加生词、收藏好句；mp4/webm/mov/mkv/avi 等常见格式自动适配播放，记住看到哪儿；视频/字幕可直接拖入，没字幕也能先导入
+            本地视频 / 音频 + 播客订阅：点台词里的词查释义、加生词、收藏好句；mp4/webm/mov/mkv/avi 等常见格式自动适配播放，记住看到哪儿；没有字幕也能先导入，之后可提取内嵌字幕或补字幕
           </p>
         </div>
-        <button type="button" onClick={startImport} className="tf-btn tf-btn-primary px-3 py-1.5 text-sm">
-          ＋ 导入剧集
-        </button>
+        {!active && tab === 'library' && (
+          <button type="button" onClick={startImport} className="tf-btn tf-btn-primary px-3 py-1.5 text-sm">
+            ＋ 导入剧集
+          </button>
+        )}
       </header>
+
+      {!active && (
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <Segmented<'library' | 'rss'>
+            size="sm"
+            value={tab}
+            onChange={(v) => setTab(v)}
+            options={[
+              { value: 'library', label: '我的媒体' },
+              { value: 'rss', label: '播客 / 电台订阅' },
+            ]}
+          />
+          <span className="text-[11px] text-muted">
+            {tab === 'library'
+              ? '本机视频/音频 + 字幕'
+              : '粘贴 RSS / Atom 地址订阅播客电台，挑一集加入学习'}
+          </span>
+        </div>
+      )}
 
       {/* 隐藏的 Web 文件选择器 */}
       <input
         ref={videoInputRef}
         type="file"
-        accept="video/*,.mkv,.mp4,.webm,.mov,.m4v,.avi,.ts"
+        accept="video/*,audio/*,.mkv,.mp4,.webm,.mov,.m4v,.avi,.ts,.mp3,.m4a,.aac,.wav,.flac,.ogg"
         className="hidden"
         onChange={onWebVideoPicked}
       />
@@ -1312,7 +1397,7 @@ export default function MediaPage() {
       <input
         ref={reselectInputRef}
         type="file"
-        accept="video/*,.mkv,.mp4,.webm,.mov,.m4v,.avi,.ts"
+        accept="video/*,audio/*,.mkv,.mp4,.webm,.mov,.m4v,.avi,.ts,.mp3,.m4a,.aac,.wav,.flac,.ogg"
         className="hidden"
         onChange={(e) => void onWebReselect(e)}
       />
@@ -1327,6 +1412,15 @@ export default function MediaPage() {
       )}
 
       {!active ? (
+        tab === 'rss' ? (
+          <RssPanel
+            onOpen={(item) => {
+              void refreshList();
+              void openItem(item);
+            }}
+            onToast={(m) => setToast(m)}
+          />
+        ) : (
         /* ── 剧集列表 ── */
         <>
           {desktop && ffmpegMissing && (
@@ -1346,8 +1440,8 @@ export default function MediaPage() {
               title="还没有剧集"
               hint={
                 desktop
-                  ? '点右上角「导入剧集」，或直接把视频文件拖进来（mp4 / webm / mov / mkv / avi…）。带内嵌字幕的会提示提取；没有字幕也能先导入——之后可以提取内嵌字幕、添加字幕文件，或自动匹配同目录的同名字幕（SRT / VTT / ASS）。视频不会复制进应用，只记住路径和播放进度。'
-                  : '点右上角「导入剧集」，或直接把视频文件拖进来。没有字幕也能先导入，字幕可以之后再添加（SRT / VTT / ASS）；视频和字幕一起拖入会自动配对。浏览器版不保存视频文件，每次打开页面需要重新选择视频；字幕文本和播放进度会保存。'
+                  ? '点右上角「导入剧集」，或直接把视频 / 音频文件拖进来（mp4 / webm / mov / mkv / avi… mp3 / m4a / wav…）。带内嵌字幕的会提示提取；没有字幕也能先导入——之后可以提取内嵌字幕、添加字幕文件，或自动匹配同目录的同名字幕（SRT / VTT / ASS）。想听播客或电台，切到上方「播客 / 电台订阅」粘贴 RSS 地址。文件不会复制进应用，只记住路径和播放进度。'
+                  : '点右上角「导入剧集」，或直接把视频 / 音频文件拖进来。没有字幕也能先导入，字幕可以之后再添加（SRT / VTT / ASS）；视频和字幕一起拖入会自动配对。浏览器版不保存视频文件，每次打开页面需要重新选择视频；字幕文本和播放进度会保存。'
               }
               action={
                 <button type="button" onClick={startImport} className="tf-btn tf-btn-primary px-3 py-1.5 text-sm">
@@ -1381,8 +1475,15 @@ export default function MediaPage() {
                     <div key={it.id} className="tf-card p-4">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="truncate text-sm font-medium text-ink" title={it.title}>
-                            {it.title}
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span aria-hidden="true" className="shrink-0">
+                              {it.origin === 'rss' || it.kind === 'audio' ? '🎧' : '🎬'}
+                            </span>
+                            <span className="truncate text-sm font-medium text-ink" title={it.title}>
+                              {it.title}
+                            </span>
+                            {it.origin === 'rss' && <Chip>播客</Chip>}
+                            {it.origin !== 'rss' && it.kind === 'audio' && <Chip>音频</Chip>}
                           </div>
                           <div className="mt-0.5 truncate text-[11px] text-muted">
                             {it.subtitleName ?? '无字幕'} · {it.cues.length} 条字幕
@@ -1423,6 +1524,7 @@ export default function MediaPage() {
             </>
           )}
         </>
+        )
       ) : (
         /* ── 播放器 ── */
         <div>
@@ -1530,10 +1632,15 @@ export default function MediaPage() {
                   </button>
                 </div>
               ) : videoUrl ? (
+                <div className={active.kind === 'audio' ? 'relative' : ''}>
                 <video
                   ref={videoRef}
                   src={videoUrl}
-                  className="max-h-[56vh] w-full cursor-pointer rounded-xl bg-black"
+                  className={
+                    active.kind === 'audio'
+                      ? 'hidden'
+                      : 'max-h-[56vh] w-full cursor-pointer rounded-xl bg-black'
+                  }
                   playsInline
                   preload="metadata"
                   onClick={() => player.toggle()}
@@ -1559,6 +1666,7 @@ export default function MediaPage() {
                   }}
                   onTimeUpdate={(e) => {
                     const v = e.currentTarget;
+                    const prevT = timeRef.current.t;
                     timeRef.current = {
                       t: v.currentTime,
                       d: Number.isFinite(v.duration) && v.duration > 0 ? v.duration : timeRef.current.d,
@@ -1569,6 +1677,42 @@ export default function MediaPage() {
                       if (cur && v.currentTime >= cur.end - 0.03) {
                         v.currentTime = cur.start;
                       }
+                      return;
+                    }
+                    // 留白跟读：播到当前句末尾 → 暂停 gapSec 秒 → 自动从下一句起点续播
+                    if (ps.shadowGap && !shadowActive && gapNextStartRef.current === null && !v.paused) {
+                      const list = cuesRef.current;
+                      const idx = findCueIndex(list, v.currentTime);
+                      const cue = idx >= 0 ? list[idx] : null;
+                      if (
+                        cue &&
+                        prevT < cue.end - 0.03 &&
+                        v.currentTime >= cue.end - 0.03 &&
+                        v.currentTime <= cue.end + 0.5
+                      ) {
+                        const next = list[idx + 1];
+                        if (next) {
+                          gapNextStartRef.current = next.start;
+                          gapPauseRef.current = true;
+                          v.pause();
+                          const gapMs = Math.max(1000, Math.min(8000, Math.round(ps.gapSec * 1000)));
+                          gapTimerRef.current = window.setTimeout(() => {
+                            gapTimerRef.current = null;
+                            const startAt = gapNextStartRef.current;
+                            gapNextStartRef.current = null;
+                            const el = videoRef.current;
+                            if (startAt === null || !el) return;
+                            try {
+                              el.currentTime = startAt;
+                            } catch {
+                              /* ignore */
+                            }
+                            void el.play()?.catch(() => {
+                              /* 自动播放被拦：保持暂停，用户手动点播放 */
+                            });
+                          }, gapMs);
+                        }
+                      }
                     }
                   }}
                   onSeeked={(e) => {
@@ -1577,8 +1721,13 @@ export default function MediaPage() {
                       t: v.currentTime,
                       d: Number.isFinite(v.duration) && v.duration > 0 ? v.duration : timeRef.current.d,
                     };
+                    if (gapNextStartRef.current === null) clearGap();
                   }}
-                  onPlay={() => player.syncFromVideo()}
+                  onPlay={() => {
+                    // 留白停顿期间用户手动点了播放：取消排队的「跳下一句」
+                    if (gapNextStartRef.current !== null) clearGap();
+                    player.syncFromVideo();
+                  }}
                   onPause={(e) => {
                     const v = e.currentTarget;
                     timeRef.current = {
@@ -1586,6 +1735,12 @@ export default function MediaPage() {
                       d: Number.isFinite(v.duration) && v.duration > 0 ? v.duration : timeRef.current.d,
                     };
                     player.syncFromVideo();
+                    // 用户主动暂停时取消留白计时；留白逻辑自身触发的暂停不清
+                    if (gapPauseRef.current) {
+                      gapPauseRef.current = false;
+                    } else {
+                      clearGap();
+                    }
                     void saveNow();
                   }}
                   onEnded={(e) => {
@@ -1594,6 +1749,7 @@ export default function MediaPage() {
                       t: v.currentTime,
                       d: Number.isFinite(v.duration) && v.duration > 0 ? v.duration : timeRef.current.d,
                     };
+                    clearGap();
                     player.syncFromVideo();
                     void saveNow();
                   }}
@@ -1601,6 +1757,39 @@ export default function MediaPage() {
                     setPrep({ phase: 'error', progress: 0, error: '无法播放该视频（可能是编码不受支持或文件损坏）' })
                   }
                 />
+                {active.kind === 'audio' && (
+                  <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-xl border border-line bg-gradient-to-br from-surface2 via-surface to-surface2 px-6 text-center">
+                    {active.coverUrl ? (
+                      <img
+                        src={active.coverUrl}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="h-32 w-32 rounded-xl object-cover shadow-md"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                      />
+                    ) : (
+                      <div className="text-5xl" aria-hidden="true">
+                        🎧
+                      </div>
+                    )}
+                    <div className="max-w-md truncate text-base font-medium text-ink" title={active.title}>
+                      {active.title}
+                    </div>
+                    <div className="text-[11px] text-muted">
+                      {active.origin === 'rss' ? '播客 / 电台单集' : '本地音频'} · 音频学习
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => player.toggle()}
+                      className="tf-btn tf-btn-primary px-4 py-1.5 text-sm"
+                    >
+                      {ps.playing ? '暂停' : '播放'}
+                    </button>
+                  </div>
+                )}
+                </div>
               ) : (
                 <div className="flex aspect-video w-full items-center justify-center rounded-xl bg-surface2 text-xs text-muted">
                   {prepBusy ? '正在准备视频…' : '正在准备视频…'}
@@ -1639,7 +1828,7 @@ export default function MediaPage() {
                     </div>
                   ) : currentCue ? (
                     <>
-                      {showEn && (
+                      {showEn && !shadowStep?.hideText && (
                         <div className="text-lg leading-relaxed text-ink">
                           <Tokenized
                             text={currentCue.text}
@@ -1647,8 +1836,13 @@ export default function MediaPage() {
                           />
                         </div>
                       )}
-                      {showZh && currentCue.zh && (
+                      {showZh && !shadowStep?.hideTranslation && currentCue.zh && (
                         <div className="mt-1 text-sm leading-relaxed text-muted">{currentCue.zh}</div>
+                      )}
+                      {shadowStep && (shadowStep.hideText || shadowStep.hideTranslation) && (
+                        <div className="mt-1 rounded-md bg-accent/10 px-2 py-1 text-[11px] text-accent">
+                          影子跟读 · {shadowStep.name}：{shadowStep.hideText ? '字幕已遮挡' : '译文已遮挡'}，专心用耳朵听
+                        </div>
                       )}
                       <div className="mt-1.5 flex items-center justify-between">
                         <span className="tf-mono text-[10px] text-muted">
@@ -1727,12 +1921,57 @@ export default function MediaPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setLoopCue((v) => !v)}
-                  className={`tf-btn px-2 py-1 text-xs ${loopCue ? 'text-accent' : ''}`}
-                  title="反复播放当前这句"
+                  onClick={() => {
+                    setLoopCue((v) => {
+                      if (!v) {
+                        // 单句循环与留白跟读互斥
+                        if (ps.shadowGap) player.setShadowGap(false);
+                        clearGap();
+                      }
+                      return !v;
+                    });
+                  }}
+                  disabled={shadowActive}
+                  className={`tf-btn px-2 py-1 text-xs ${loopCue ? 'text-accent' : ''} ${shadowActive ? 'opacity-40' : ''}`}
+                  title={shadowActive ? '片段精练进行中：循环由精练片段接管' : '反复播放当前这句'}
                 >
                   单句循环
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !ps.shadowGap;
+                    if (next) setLoopCue(false);
+                    clearGap();
+                    player.setShadowGap(next);
+                  }}
+                  disabled={shadowActive}
+                  className={`tf-btn px-2 py-1 text-xs ${ps.shadowGap ? 'text-accent' : ''} ${shadowActive ? 'opacity-40' : ''}`}
+                  title={
+                    shadowActive
+                      ? '片段精练进行中：段落循环由精练面板接管'
+                      : '留白跟读：每句播完暂停几秒，留时间给你开口跟读，再自动播下一句'
+                  }
+                >
+                  留白跟读{ps.shadowGap ? ' 开' : ''}
+                </button>
+                {ps.shadowGap && !shadowActive && (
+                  <select
+                    value={ps.gapSec}
+                    onChange={(e) => {
+                      player.setGapSec(Number(e.target.value));
+                    }}
+                    className="tf-input px-2 py-1 text-xs"
+                    aria-label="留白停顿秒数"
+                    title="每句播完后停顿的秒数"
+                  >
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <option key={s} value={s}>
+                        停顿 {s}s
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <button
                   type="button"
                   onClick={() => player.setMuted(!ps.muted)}
@@ -1759,6 +1998,13 @@ export default function MediaPage() {
                   ]}
                 />
               </div>
+
+              {/* 跟读录音对比（当前句） */}
+              <ClipRecorder
+                key={`${active?.id ?? 'none'}:${curIdx}`}
+                cue={curIdx >= 0 ? (cues[curIdx] ?? null) : null}
+                onToast={(m) => setToast(m)}
+              />
 
               {/* 点词卡 */}
               {selected && (
@@ -1836,8 +2082,21 @@ export default function MediaPage() {
               </div>
             </div>
 
-            {/* 右列：字幕列表 */}
+            {/* 右列：片段精练 + 字幕列表 */}
             <aside className="min-w-0 self-start lg:sticky lg:top-4">
+              <div className="mb-3">
+                <ShadowingPanel
+                  item={active}
+                  cues={cues}
+                  currentTime={ps.time}
+                  onToast={(m) => setToast(m)}
+                  onStepChange={(s) => setShadowStep(s)}
+                  onActiveChange={(a) => {
+                    setShadowActive(a);
+                    if (a) setLoopCue(false);
+                  }}
+                />
+              </div>
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="text-sm font-medium text-ink">台词字幕</div>
                 <div className="flex items-center gap-2 text-[11px] text-muted">
@@ -1897,9 +2156,13 @@ export default function MediaPage() {
                         {formatClock(c.start)}
                       </button>
                       <div className="mt-0.5 text-[13px] leading-snug text-ink">
-                        <Tokenized text={c.text} onWord={(w, raw) => onWord(w, raw, c)} />
+                        {shadowStep?.hideText ? (
+                          <span className="text-xs text-muted">（{shadowStep.name}步骤已隐藏英文）</span>
+                        ) : (
+                          <Tokenized text={c.text} onWord={(w, raw) => onWord(w, raw, c)} />
+                        )}
                       </div>
-                      {c.zh && showZh && (
+                      {c.zh && showZh && !shadowStep?.hideTranslation && (
                         <div className="mt-0.5 text-[12px] leading-snug text-muted">{c.zh}</div>
                       )}
                     </div>

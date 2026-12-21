@@ -14,6 +14,7 @@
  */
 const path = require('node:path');
 const fs = require('node:fs');
+const http = require('node:http');
 const { _electron } = require('playwright-core');
 
 // 用法：node electron/verify-desktop.cjs [exe 所在目录]
@@ -27,6 +28,64 @@ const log = (...a) => console.log(...a);
 async function main() {
   fs.mkdirSync(SHOTS, { recursive: true });
   if (!fs.existsSync(EXE)) throw new Error('找不到 EnglishMate.exe: ' + EXE);
+
+  // 本地夹具服务器：验证 RSS 抓取（fetchFeed）与远程媒体同源代理（registerRemote + Range）。
+  // 全走 127.0.0.1，不依赖外网。
+  const FIXTURE_BYTES = Buffer.from(Array.from({ length: 1000 }, (_, i) => i % 251));
+  let server;
+  server = http.createServer((req, res) => {
+    const u = new URL(req.url || '/', 'http://127.0.0.1');
+    if (u.pathname === '/feed.xml') {
+      const port = server.address().port;
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>
+<title>Verify Podcast</title><description>fixture</description><link>http://127.0.0.1:${port}/</link>
+<item><title>Episode One</title><guid>ep-1</guid><pubDate>Mon, 21 Dec 2026 10:00:00 GMT</pubDate>
+<itunes:duration>01:02</itunes:duration>
+<enclosure url="http://127.0.0.1:${port}/ep1.mp3" type="audio/mpeg" length="1000"/>
+</item></channel></rss>`;
+      res.writeHead(200, { 'content-type': 'application/rss+xml; charset=utf-8' });
+      res.end(xml);
+      return;
+    }
+    if (u.pathname === '/ep1.mp3') {
+      const range = req.headers.range;
+      const m = /^bytes=(\d+)-(\d*)$/.exec(range || '');
+      if (m) {
+        const start = Number(m[1]);
+        const end = m[2] ? Math.min(Number(m[2]), FIXTURE_BYTES.length - 1) : FIXTURE_BYTES.length - 1;
+        if (start > end || start >= FIXTURE_BYTES.length) {
+          res.writeHead(416, { 'content-range': `bytes */${FIXTURE_BYTES.length}` });
+          res.end();
+          return;
+        }
+        res.writeHead(206, {
+          'content-type': 'audio/mpeg',
+          'accept-ranges': 'bytes',
+          'content-range': `bytes ${start}-${end}/${FIXTURE_BYTES.length}`,
+          'content-length': end - start + 1,
+        });
+        res.end(FIXTURE_BYTES.subarray(start, end + 1));
+        return;
+      }
+      res.writeHead(200, {
+        'content-type': 'audio/mpeg',
+        'accept-ranges': 'bytes',
+        'content-length': FIXTURE_BYTES.length,
+      });
+      res.end(FIXTURE_BYTES);
+      return;
+    }
+    res.writeHead(404);
+    res.end('not found');
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const fixturePort = server.address().port;
+  const feedUrl = `http://127.0.0.1:${fixturePort}/feed.xml`;
+  const audioUrl = `http://127.0.0.1:${fixturePort}/ep1.mp3`;
 
   const app = await _electron.launch({
     executablePath: EXE,
@@ -171,6 +230,8 @@ async function main() {
         'onJob',
         'findSubtitle',
         'getPathForFile',
+        'registerRemote',
+        'fetchFeed',
       ]) {
         if (!r.keys.includes(k)) throw new Error('media 桥缺方法 ' + k);
       }
@@ -221,6 +282,43 @@ async function main() {
       return { contentRange: r.contentRange, badStatus: r.badStatus };
     });
 
+    await check('RSS 抓取 + 远程媒体同源代理（__remote__ Range 206）', async () => {
+      const r = await win.evaluate(
+        async ({ feed, audio }) => {
+          const f = await window.englishmate.media.fetchFeed(feed);
+          const reg = await window.englishmate.media.registerRemote(audio, 'audio');
+          if (!reg.ok || !reg.url) return { error: 'registerRemote: ' + JSON.stringify(reg), feed: f };
+          const res = await fetch(reg.url, { headers: { Range: 'bytes=5-14' } });
+          const ab = new Uint8Array(await res.arrayBuffer());
+          const head = await fetch(reg.url, { method: 'HEAD' });
+          return {
+            feedOk: f.ok,
+            feedHasTitle: typeof f.text === 'string' && f.text.includes('Verify Podcast'),
+            feedHasEnc: typeof f.text === 'string' && f.text.includes('/ep1.mp3'),
+            remoteUrl: reg.url.startsWith('app://englishmate/__remote__/') ? 'same-origin' : reg.url,
+            status: res.status,
+            len: ab.byteLength,
+            contentRange: res.headers.get('content-range'),
+            acceptRanges: res.headers.get('accept-ranges'),
+            firstByte: ab[0],
+            contentType: res.headers.get('content-type'),
+            headStatus: head.status,
+          };
+        },
+        { feed: feedUrl, audio: audioUrl },
+      );
+      if (r.error) throw new Error(r.error);
+      if (!r.feedOk) throw new Error('fetchFeed 失败: ' + JSON.stringify(r.feed));
+      if (!r.feedHasTitle || !r.feedHasEnc) throw new Error('RSS 文本缺少标题或 enclosure: ' + JSON.stringify(r));
+      if (r.remoteUrl !== 'same-origin') throw new Error('远程地址不是同源代理: ' + r.remoteUrl);
+      if (r.status !== 206 || r.len !== 10) throw new Error(`Range 代理响应异常: ${r.status}/${r.len}`);
+      if (r.contentRange !== 'bytes 5-14/1000') throw new Error('Content-Range=' + r.contentRange);
+      if (r.firstByte !== 5) throw new Error('代理字节内容不对: ' + r.firstByte);
+      if (r.acceptRanges !== 'bytes') throw new Error('Accept-Ranges=' + r.acceptRanges);
+      if (r.headStatus !== 200) throw new Error('HEAD 状态=' + r.headStatus);
+      return { contentRange: r.contentRange, contentType: r.contentType, head: r.headStatus };
+    });
+
     await check('同名字幕自动匹配（findSubtitle IPC）', async () => {
       const video = path.join(SHOTS, 'sibling-probe.mp4');
       const en = path.join(SHOTS, 'sibling-probe.en.srt');
@@ -262,6 +360,7 @@ async function main() {
     log('\n✓ 桌面包验证全部通过');
   } finally {
     await app.close();
+    await new Promise((resolve) => server.close(resolve));
   }
 }
 

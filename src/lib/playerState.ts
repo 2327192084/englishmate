@@ -21,6 +21,10 @@ export interface PlayerState {
   subtitleLang: 'bilingual' | 'en' | 'zh';
   /** 字幕预设（解析时用；界面改它就重新解析） */
   subtitlePreset: SubtitlePreset;
+  /** 留白跟读：每句播完暂停几秒让你开口复述，再自动跳到下一句 */
+  shadowGap: boolean;
+  /** 留白跟读的停顿秒数（1–8） */
+  gapSec: number;
 }
 
 const STORAGE_KEY = 'englishmate.media.player';
@@ -31,6 +35,8 @@ interface StoredPrefs {
   muted: boolean;
   subtitleOn: boolean;
   subtitleLang: 'bilingual' | 'en' | 'zh';
+  shadowGap: boolean;
+  gapSec: number;
 }
 
 const DEFAULT_PREFS: StoredPrefs = {
@@ -39,6 +45,8 @@ const DEFAULT_PREFS: StoredPrefs = {
   muted: false,
   subtitleOn: true,
   subtitleLang: 'bilingual',
+  shadowGap: false,
+  gapSec: 2,
 };
 
 function loadPrefs(): StoredPrefs {
@@ -52,12 +60,16 @@ function loadPrefs(): StoredPrefs {
       parsed.subtitleLang === 'en' || parsed.subtitleLang === 'zh' || parsed.subtitleLang === 'bilingual'
         ? parsed.subtitleLang
         : 'bilingual';
+    const gapSec =
+      typeof parsed.gapSec === 'number' && parsed.gapSec >= 1 && parsed.gapSec <= 8 ? parsed.gapSec : 2;
     return {
       rate,
       loop: Boolean(parsed.loop),
       muted: Boolean(parsed.muted),
       subtitleOn: parsed.subtitleOn !== false,
       subtitleLang: lang,
+      shadowGap: Boolean(parsed.shadowGap),
+      gapSec,
     };
   } catch {
     return { ...DEFAULT_PREFS };
@@ -180,6 +192,17 @@ export const player = {
 
   setSubtitlePreset(preset: SubtitlePreset): void {
     emit({ subtitlePreset: preset });
+  },
+
+  setShadowGap(on: boolean): void {
+    savePrefs({ shadowGap: on });
+    emit({ shadowGap: on });
+  },
+
+  setGapSec(sec: number): void {
+    const v = Math.min(8, Math.max(1, Math.round(sec)));
+    savePrefs({ gapSec: v });
+    emit({ gapSec: v });
   },
 
   /** 从 <video> 读回实时状态（timeupdate / play / pause / loadedmetadata 时调） */

@@ -212,6 +212,92 @@ function resolveMediaPath(requestUrl) {
   return mediaTokens.get(token) ?? null;
 }
 
+/**
+ * 流媒体（RSS 播客 / 电台）：`app://englishmate/__remote__/<token>` 由主进程代理远程媒体。
+ *
+ * 为什么不在渲染层直接 `<audio src="https://...">`：页面 origin 是 app://englishmate，
+ * 远程站点普遍不带 CORS 头，直接加载会被 webSecurity 拦截（与 file:// 同理）；
+ * 交给主进程带 Range 透传，同源回传，播放器拖动/续播都照常工作。
+ * token 只由主进程签发，渲染层无法让主进程访问任意地址。
+ */
+const remoteTokens = new Map(); // token -> { url, type }
+
+function registerRemoteUrl(rawUrl, type) {
+  let parsed;
+  try {
+    parsed = new URL(String(rawUrl));
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+  const url = parsed.toString();
+  for (const [token, entry] of remoteTokens) {
+    if (entry.url === url) return token;
+  }
+  mediaTokenSeq += 1;
+  const token = `r${mediaTokenSeq.toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  remoteTokens.set(token, { url, type: type ? String(type) : '' });
+  return token;
+}
+
+function resolveRemoteUrl(requestUrl) {
+  const { pathname } = new URL(requestUrl);
+  if (!pathname.startsWith('/__remote__/')) return null;
+  const token = decodeURIComponent(pathname.slice('/__remote__/'.length));
+  if (!token || token.includes('/')) return null;
+  return remoteTokens.get(token) ?? null;
+}
+
+async function respondWithRemote(request) {
+  const entry = resolveRemoteUrl(request.url);
+  if (!entry) {
+    return new Response('Not Found', { status: 404, headers: { 'content-type': 'text/plain' } });
+  }
+  const method = request.method === 'HEAD' ? 'HEAD' : 'GET';
+  const headers = {};
+  const range = request.headers.get('range');
+  if (range) headers.range = range;
+
+  // 只限制「拿到响应头」之前的等待时间；正文可能是长音频流，不能设总超时
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  let upstream;
+  try {
+    upstream = await fetch(entry.url, {
+      method,
+      headers,
+      redirect: 'follow',
+      signal: controller.signal,
+    });
+  } catch {
+    clearTimeout(timer);
+    return new Response('Bad Gateway', { status: 502, headers: { 'content-type': 'text/plain' } });
+  }
+  clearTimeout(timer);
+
+  if (!upstream.ok && upstream.status !== 206) {
+    return new Response('Bad Gateway', {
+      status: upstream.status === 416 ? 416 : 502,
+      headers: { 'content-type': 'text/plain' },
+    });
+  }
+
+  const outHeaders = {
+    'content-type': upstream.headers.get('content-type') || entry.type || 'application/octet-stream',
+    'accept-ranges': upstream.headers.get('accept-ranges') || 'bytes',
+    'cache-control': 'no-store',
+    'cross-origin-resource-policy': 'same-origin',
+  };
+  for (const name of ['content-length', 'content-range', 'etag', 'last-modified']) {
+    const value = upstream.headers.get(name);
+    if (value) outHeaders[name] = value;
+  }
+  if (method === 'HEAD' || !upstream.body) {
+    return new Response(null, { status: upstream.status, headers: outHeaders });
+  }
+  return new Response(upstream.body, { status: upstream.status, headers: outHeaders });
+}
+
 function parseRangeHeader(header, size) {
   const m = /^bytes=(\d*)-(\d*)$/.exec(String(header).trim());
   if (!m) return null;
@@ -345,6 +431,10 @@ async function serveAppProtocol(request) {
   if (new URL(request.url).pathname.startsWith('/__media__/')) {
     return respondWithMedia(request);
   }
+  // 流媒体：RSS 远程音频经主进程代理由 token 访问（支持 Range 透传）
+  if (new URL(request.url).pathname.startsWith('/__remote__/')) {
+    return respondWithRemote(request);
+  }
   const filePath = resolveAssetPath(request.url);
   if (!filePath) {
     return new Response('Not Found', { status: 404, headers: { 'content-type': 'text/plain' } });
@@ -425,7 +515,39 @@ function createWindow() {
     }
   });
 
-  mainWindow.webContents.session.setPermissionRequestHandler((_wc, _p, callback) => callback(false));
+  /**
+   * 麦克风权限：只放行「本应用主窗口主帧、同源页面、只要音频」的 media 请求
+   * （跟读录音对比用 getMediaUser）。其它权限（摄像头、地理位置、通知…）一律拒绝。
+   */
+  const session = mainWindow.webContents.session;
+  const isTrustedAudioRequest = (wc, permission, details, requestingUrl) => {
+    if (!mainWindow || wc !== mainWindow.webContents) return false;
+    if (permission !== 'media') return false;
+    if (!isInternalUrl(requestingUrl || wc.getURL())) return false;
+    const types = Array.isArray(details?.mediaTypes) ? details.mediaTypes : [];
+    return types.length > 0 && types.every((t) => t === 'audio');
+  };
+  session.setPermissionRequestHandler((wc, permission, callback, details) => {
+    let ok = false;
+    try {
+      const frame = details?.requestingUrl || wc?.getURL();
+      ok = isTrustedAudioRequest(wc, permission, details, frame);
+    } catch {
+      ok = false;
+    }
+    callback(ok);
+  });
+  session.setPermissionCheckHandler((wc, permission, requestingOrigin, details) => {
+    try {
+      if (!mainWindow || wc !== mainWindow.webContents || permission !== 'media') return false;
+      if (!isInternalUrl(requestingOrigin || wc.getURL())) return false;
+      const mediaType = String(details?.mediaType || '').toLowerCase();
+      if (mediaType && mediaType !== 'audio' && mediaType !== 'audiocapture') return false;
+      return true;
+    } catch {
+      return false;
+    }
+  });
 
   mainWindow.webContents.on('before-input-event', (event, input) => {
     if (isDev) return;
@@ -480,10 +602,13 @@ function mediaDialogWindow() {
 /** 渲染进程拿到的是「路径 + 同源 URL」，不给它原始 fs 能力 */
 ipcMain.handle('englishmate:media-pick-video', async () => {
   const result = await dialog.showOpenDialog(mediaDialogWindow(), {
-    title: '选择视频文件',
+    title: '选择音频 / 视频文件',
     properties: ['openFile'],
     filters: [
-      { name: '视频文件', extensions: ['mp4', 'm4v', 'webm', 'mov', 'mkv', 'avi', 'ts', 'flv', 'mpg', 'mpeg', 'wmv', 'ogv'] },
+      {
+        name: '音频 / 视频文件',
+        extensions: ['mp4', 'm4v', 'webm', 'mov', 'mkv', 'avi', 'ts', 'flv', 'mpg', 'mpeg', 'wmv', 'ogv', 'mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg'],
+      },
       { name: '所有文件', extensions: ['*'] },
     ],
   });
@@ -718,6 +843,60 @@ ipcMain.handle('englishmate:media-clear-cache', () => {
     /* ignore */
   }
   return { ok: true, removed, bytes };
+});
+
+/**
+ * 流媒体（RSS 播客 / 电台）：
+ * - register-remote：给远程媒体地址签发同源 token（渲染层只能播放主进程签发过的地址）
+ * - fetch-url：主进程抓取 RSS/Atom 文本（避免渲染层被 CORS 拦；带超时与大小上限）
+ */
+ipcMain.handle('englishmate:media-register-remote', (_e, rawUrl, type) => {
+  const token = registerRemoteUrl(rawUrl, type);
+  if (!token) return { ok: false, error: '不支持的地址（只允许 http/https）' };
+  return { ok: true, url: `${APP_ORIGIN}/__remote__/${token}` };
+});
+
+const MAX_FEED_BYTES = 5 * 1024 * 1024;
+
+ipcMain.handle('englishmate:media-fetch-url', async (_e, rawUrl) => {
+  let parsed;
+  try {
+    parsed = new URL(String(rawUrl));
+  } catch {
+    return { ok: false, error: '地址格式不正确' };
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return { ok: false, error: '只支持 http / https 地址' };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const res = await fetch(parsed.toString(), {
+      headers: {
+        accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*',
+        'user-agent': 'EnglishMate/0.2 (+https://github.com/2327192084/englishmate)',
+      },
+      redirect: 'follow',
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return { ok: false, error: `服务器返回 ${res.status}` };
+    }
+    const declared = Number(res.headers.get('content-length') || 0);
+    if (declared > MAX_FEED_BYTES) {
+      return { ok: false, error: '订阅源文件过大' };
+    }
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > MAX_FEED_BYTES) {
+      return { ok: false, error: '订阅源文件过大' };
+    }
+    return { ok: true, text: decodeSubtitleBuffer(buf), finalUrl: res.url || parsed.toString() };
+  } catch (err) {
+    const aborted = err && (err.name === 'AbortError' || err.name === 'TimeoutError');
+    return { ok: false, error: aborted ? '请求超时' : '网络请求失败' };
+  } finally {
+    clearTimeout(timer);
+  }
 });
 
 /* ══════════════════════════════════════════════════════════════════════════

@@ -26,7 +26,7 @@ EnglishMate 通过“看拼写、听发音、敲键盘”的方式练习英语�
 | 间隔复习 | FSRS-4.5 安排复习与错词重练 |
 | 文章练习 | 逐句跟打、听写、中英对照、点词查释义 |
 | 句子练习 | 整句输入、完形填空、窄式精听 |
-| 看剧学习 | 导入本地视频 + SRT/VTT/ASS 字幕（支持双语），逐句跳转/单句循环/倍速/点词查义，生词进自定义词库「看剧生词」（接入 FSRS），好句收藏进「看剧收藏」文章；记住每集播放进度；支持常见格式（mp4/webm/mov/mkv/avi/ts/flv 等）自动适配播放，以及从视频内嵌字幕轨提取双语字幕 |
+| 看剧学习（原声媒体） | 导入本地视频 / **音频**（mp4/webm/mov/mkv/avi/ts/flv、mp3/m4a/aac/wav/flac/ogg）+ SRT/VTT/ASS 字幕（支持双语），并可**订阅播客 RSS** 在线播放；逐句跳转/单句循环/倍速/点词查义，记住每集进度；支持常见格式自动适配播放与内嵌字幕轨提取双语字幕；**影子跟读六步法**（盲听 → 逐句精听 → 影子跟读 → 盲跟 → 复述 → 隔天复习，自动计循环次数）、**留白跟读**（句末停顿几秒再播放下一句）、**跟读录音对比**（录下自己的声音与原声对照）；生词进自定义词库「看剧生词」（接入 FSRS），好句收藏进「看剧收藏」文章 |
 | 内置词库 | 16 个词库，覆盖中小学、考试、程序员和医学等场景 |
 | 学习记录 | 错词本、收藏、已掌握、WPM、正确率和学习热力图 |
 | 本地数据 | IndexedDB 存储，支持 JSON 导入与导出 |
@@ -60,7 +60,7 @@ npm run fetch:ffmpeg # 开发环境下载 ffmpeg/ffprobe（看剧转码与内嵌
 
 可以从 [Releases](https://github.com/2327192084/englishmate/releases/latest) 下载安装包。
 
-桌面版使用 Electron，页面通过 `app://englishmate/` 加载，以保证 IndexedDB 等本地存储正常工作。安装包使用 Inno Setup 构建，采用每用户安装，不删除用户学习数据。安装包自带 `resources/ffmpeg/`（FFmpeg/FFprobe，GPL-3.0，见 [THIRD_PARTY_NOTICES](./THIRD_PARTY_NOTICES.md)），用于视频多格式转码与内嵌字幕提取；看剧学习支持把视频 / 字幕文件直接拖入导入，没有字幕也可以先导入、之后随时提取内嵌字幕、添加字幕文件或自动匹配同目录同名字幕；视频文件本身不会复制进应用或数据库，只记住路径、字幕文本与播放进度，转码副本放在缓存目录可随时清空。
+桌面版使用 Electron，页面通过 `app://englishmate/` 加载，以保证 IndexedDB 等本地存储正常工作。安装包使用 Inno Setup 构建，采用每用户安装，不删除用户学习数据。安装包自带 `resources/ffmpeg/`（FFmpeg/FFprobe，GPL-3.0，见 [THIRD_PARTY_NOTICES](./THIRD_PARTY_NOTICES.md)），用于视频多格式转码与内嵌字幕提取；看剧学习支持把视频 / 音频 / 字幕文件直接拖入导入，没有字幕也可以先导入、之后随时提取内嵌字幕、添加字幕文件或自动匹配同目录同名字幕；播客 RSS 订阅与在线音频/视频经 `app://englishmate/__remote__/` 同源代理播放（支持 Range 拖动）；视频/音频文件本身不会复制进应用或数据库，只记住路径、字幕文本与播放进度，转码副本放在缓存目录可随时清空。跟读录音只保存在当前会话内存中用于与原声对比，不写入数据库。
 
 本地构建桌面版：
 
@@ -70,7 +70,7 @@ npm run build:desktop   # 以相对 base 构建前端 dist（再把 dist 与 mai
 "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" packaging\englishmate.iss
 ```
 
-安装包输出到 `release/installer/EnglishMate-Setup-0.2.1.exe`。
+安装包输出到 `release/installer/EnglishMate-Setup-0.3.0.exe`。
 
 ## 技术栈
 
