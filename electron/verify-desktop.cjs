@@ -169,6 +169,8 @@ async function main() {
         'cacheInfo',
         'clearCache',
         'onJob',
+        'findSubtitle',
+        'getPathForFile',
       ]) {
         if (!r.keys.includes(k)) throw new Error('media 桥缺方法 ' + k);
       }
@@ -217,6 +219,34 @@ async function main() {
       }
       fs.unlinkSync(probe);
       return { contentRange: r.contentRange, badStatus: r.badStatus };
+    });
+
+    await check('同名字幕自动匹配（findSubtitle IPC）', async () => {
+      const video = path.join(SHOTS, 'sibling-probe.mp4');
+      const en = path.join(SHOTS, 'sibling-probe.en.srt');
+      const zh = path.join(SHOTS, 'sibling-probe.chs.srt');
+      const noise = path.join(SHOTS, 'sibling-probe010.srt');
+      fs.writeFileSync(video, Buffer.alloc(16));
+      fs.writeFileSync(en, '1\n00:00:00,000 --> 00:00:01,000\nHello\n');
+      fs.writeFileSync(zh, '1\n00:00:00,000 --> 00:00:01,000\n你好\n');
+      fs.writeFileSync(noise, '1\n00:00:00,000 --> 00:00:01,000\nNoise\n');
+      try {
+        const r = await win.evaluate(async (fp) => {
+          const res = await window.englishmate.media.findSubtitle(fp);
+          const none = await window.englishmate.media.findSubtitle('C:\\\\Windows\\\\not-a-video.srt');
+          return { res, none };
+        }, video);
+        if (!r.res.ok) throw new Error('findSubtitle 失败: ' + JSON.stringify(r.res));
+        const names = r.res.items.map((x) => x.name).sort();
+        if (JSON.stringify(names) !== JSON.stringify(['sibling-probe.chs.srt', 'sibling-probe.en.srt'])) {
+          throw new Error('匹配结果不对: ' + JSON.stringify(names));
+        }
+        if (r.res.items.some((x) => !path.isAbsolute(x.path))) throw new Error('字幕路径不是绝对路径');
+        if (r.none.ok) throw new Error('非视频扩展名应被拒绝');
+        return names;
+      } finally {
+        for (const f of [video, en, zh, noise]) fs.rmSync(f, { force: true });
+      }
     });
 
     await check('首屏 + 刷新全程无控制台错误', async () => {

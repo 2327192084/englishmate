@@ -1,7 +1,7 @@
 {
   "name": "englishmate",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "license": "MIT",
   "description": "EnglishMate · 打字即学习的开源英语学习应用",

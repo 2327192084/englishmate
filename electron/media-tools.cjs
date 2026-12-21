@@ -624,8 +624,57 @@ class MediaJobManager {
   }
 }
 
+/** 同目录字幕文件扩展名白名单 */
+const SUBTITLE_FILE_EXTS = new Set(['.srt', '.vtt', '.ass', '.ssa']);
+
+/**
+ * 在视频同目录的文件名列表里，找「同名 / 同主语」的字幕文件（纯函数）。
+ *
+ * 匹配规则：
+ *  - 字幕文件名（去扩展名）与视频名完全相同 → 直接采用（常见：单文件双语字幕）
+ *  - 否则匹配 `视频名.<语言标记>.<字幕扩展名>`（如 movie.en.srt / movie.zh.srt / movie.chs.ass）
+ *    —— 必须带点分隔的语言标记，避免误伤相邻集（EP01 与 EP010）
+ *  - 同时命中英文与中文字幕标记时，两条都返回（渲染侧合并成双语）
+ *
+ * @param {string} videoName 视频文件名（含扩展名）
+ * @param {string[]} names 同目录下的文件名列表
+ * @returns {string[]} 命中的字幕文件名（按「英文优先、中文其次」排序）
+ */
+function matchSiblingSubtitles(videoName, names) {
+  const videoBase = path.basename(String(videoName || ''), path.extname(String(videoName || ''))).toLowerCase();
+  if (!videoBase) return [];
+  let exact = null;
+  let en = null;
+  let zh = null;
+  let other = null;
+  for (const raw of names) {
+    const name = String(raw || '');
+    const ext = path.extname(name).toLowerCase();
+    if (!SUBTITLE_FILE_EXTS.has(ext)) continue;
+    const stem = path.basename(name, path.extname(name)).toLowerCase();
+    if (stem === videoBase) {
+      if (!exact) exact = name;
+      continue;
+    }
+    if (!stem.startsWith(videoBase + '.')) continue;
+    const tag = stem.slice(videoBase.length + 1);
+    if (/^(en|eng|english)(\.|$)/.test(tag)) {
+      if (!en) en = name;
+    } else if (/^(zh|zho|chi|chs|cht|zh-cn|zh-tw|zh-hans|zh-hant|chinese)(\.|$)/.test(tag)) {
+      if (!zh) zh = name;
+    } else if (!other) {
+      other = name;
+    }
+  }
+  if (exact) return [exact];
+  if (en && zh) return [en, zh];
+  const one = en || zh || other;
+  return one ? [one] : [];
+}
+
 module.exports = {
   TEXT_SUB_CODECS,
+  matchSiblingSubtitles,
   resolveFfmpegPaths,
   parseProbeJson,
   probeFile,

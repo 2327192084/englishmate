@@ -4,7 +4,7 @@
  * 只暴露一个极小的白名单 API。渲染进程拿不到 Node、拿不到 fs、拿不到 ipcRenderer 本体，
  * 只能调用下面这些明确的方法。
  */
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('englishmate', {
   /** 是否运行在桌面客户端里（浏览器里是 undefined） */
@@ -42,6 +42,12 @@ contextBridge.exposeInMainWorld('englishmate', {
   media: {
     /** 弹出视频选择框；返回 { path, name, url } 或 null（用户取消） */
     pickVideo: () => ipcRenderer.invoke('englishmate:media-pick-video'),
+    /** 查找视频同目录下的同名字幕文件（movie.srt / movie.en.srt / movie.zh.srt）；返回 { ok, items } */
+    findSubtitle: (filePath) => ipcRenderer.invoke('englishmate:media-find-subtitle', filePath),
+    /** 拖拽/选择的 File 对象 → 本地绝对路径（仅桌面端，用于拖入导入） */
+    getPathForFile: (file) => {
+      try { return webUtils.getPathForFile(file) || ''; } catch { return ''; }
+    },
     /** 弹出字幕选择框；返回 { path, name } 或 null */
     pickSubtitle: () => ipcRenderer.invoke('englishmate:media-pick-subtitle'),
     /** 读取字幕文本（在主进程解码编码）；返回 { ok, content } 或 { ok:false, error } */

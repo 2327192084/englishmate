@@ -521,6 +521,32 @@ ipcMain.handle('englishmate:media-read-subtitle', async (_e, filePath) => {
 });
 
 /**
+ * 查找视频同目录下的同名字幕文件（movie.srt / movie.en.srt / movie.zh.srt）。
+ * 只读目录名、不读内容；返回的每一项仍走扩展名白名单，读内容由渲染侧调 readSubtitle。
+ */
+ipcMain.handle('englishmate:media-find-subtitle', async (_e, filePath) => {
+  try {
+    const p = path.resolve(String(filePath || ''));
+    if (!MEDIA_EXTENSIONS.has(path.extname(p).toLowerCase())) {
+      return { ok: false, items: [], error: '不是视频文件' };
+    }
+    const dir = path.dirname(p);
+    const names = fs.readdirSync(dir);
+    const items = mediaTools
+      .matchSiblingSubtitles(path.basename(p), names)
+      .map((name) => path.join(dir, name))
+      .filter((full) => {
+        if (!SUBTITLE_EXTENSIONS.has(path.extname(full).toLowerCase())) return false;
+        try { return fs.statSync(full).isFile(); } catch { return false; }
+      })
+      .map((full) => ({ path: full, name: path.basename(full) }));
+    return { ok: true, items };
+  } catch (err) {
+    return { ok: false, items: [], error: err?.message || '查找同目录字幕失败' };
+  }
+});
+
+/**
  * 恢复会话：把 DB 里存的绝对路径重新登记成 token。
  * 只放行视频/字幕扩展名且真实存在的文件——即使 DB 被改，也不能凭空读任意文件。
  */

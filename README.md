@@ -60,7 +60,7 @@ npm run fetch:ffmpeg # 开发环境下载 ffmpeg/ffprobe（看剧转码与内嵌
 
 可以从 [Releases](https://github.com/2327192084/englishmate/releases/latest) 下载安装包。
 
-桌面版使用 Electron，页面通过 `app://englishmate/` 加载，以保证 IndexedDB 等本地存储正常工作。安装包使用 Inno Setup 构建，采用每用户安装，不删除用户学习数据。安装包自带 `resources/ffmpeg/`（FFmpeg/FFprobe，GPL-3.0，见 [THIRD_PARTY_NOTICES](./THIRD_PARTY_NOTICES.md)），用于视频多格式转码与内嵌字幕提取；视频文件本身不会复制进应用或数据库，只记住路径、字幕文本与播放进度，转码副本放在缓存目录可随时清空。
+桌面版使用 Electron，页面通过 `app://englishmate/` 加载，以保证 IndexedDB 等本地存储正常工作。安装包使用 Inno Setup 构建，采用每用户安装，不删除用户学习数据。安装包自带 `resources/ffmpeg/`（FFmpeg/FFprobe，GPL-3.0，见 [THIRD_PARTY_NOTICES](./THIRD_PARTY_NOTICES.md)），用于视频多格式转码与内嵌字幕提取；看剧学习支持把视频 / 字幕文件直接拖入导入，没有字幕也可以先导入、之后随时提取内嵌字幕、添加字幕文件或自动匹配同目录同名字幕；视频文件本身不会复制进应用或数据库，只记住路径、字幕文本与播放进度，转码副本放在缓存目录可随时清空。
 
 本地构建桌面版：
 
@@ -70,7 +70,7 @@ npm run build:desktop   # 以相对 base 构建前端 dist（再把 dist 与 mai
 "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" packaging\englishmate.iss
 ```
 
-安装包输出到 `release/installer/EnglishMate-Setup-0.2.0.exe`。
+安装包输出到 `release/installer/EnglishMate-Setup-0.2.1.exe`。
 
 ## 技术栈
 

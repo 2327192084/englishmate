@@ -67,6 +67,12 @@ export interface MediaJobStatus {
 export interface DesktopMediaBridge {
   pickVideo: () => Promise<{ path: string; name: string; url: string } | null>;
   pickSubtitle: () => Promise<{ path: string; name: string } | null>;
+  /** 查找视频同目录下的同名字幕文件 */
+  findSubtitle: (
+    filePath: string,
+  ) => Promise<{ ok: boolean; items?: { path: string; name: string }[]; error?: string }>;
+  /** 拖拽进来的 File → 本地路径（桌面端）；取不到返回空串 */
+  getPathForFile: (file: File) => string;
   readSubtitle: (
     filePath: string,
   ) => Promise<{ ok: boolean; content?: string; error?: string }>;
