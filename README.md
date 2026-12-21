@@ -66,11 +66,11 @@ npm run fetch:ffmpeg # 开发环境下载 ffmpeg/ffprobe（看剧转码与内嵌
 
 ```bash
 npm run fetch:ffmpeg    # 先把 ffmpeg/ffprobe 下载到 vendor/ffmpeg
-npm run build:desktop   # 再把 dist、main.cjs、preload.cjs、media-tools.cjs、vendor/ffmpeg 同步到 release/EnglishMate
+npm run build:desktop   # 以相对 base 构建前端 dist（再把 dist 与 main.cjs、preload.cjs、media-tools.cjs、vendor/ffmpeg 同步到 release/EnglishMate）
 "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" packaging\englishmate.iss
 ```
 
-安装包输出到 `release/installer/EnglishMate-Setup-0.1.0.exe`。
+安装包输出到 `release/installer/EnglishMate-Setup-0.2.0.exe`。
 
 ## 技术栈
 
