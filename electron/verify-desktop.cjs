@@ -76,6 +76,11 @@ async function main() {
       res.end(FIXTURE_BYTES);
       return;
     }
+    if (u.pathname === '/transcript.txt') {
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end('Hello transcript line one.\nHello transcript line two.\n');
+      return;
+    }
     res.writeHead(404);
     res.end('not found');
   });
@@ -86,6 +91,7 @@ async function main() {
   const fixturePort = server.address().port;
   const feedUrl = `http://127.0.0.1:${fixturePort}/feed.xml`;
   const audioUrl = `http://127.0.0.1:${fixturePort}/ep1.mp3`;
+  const transcriptUrl = `http://127.0.0.1:${fixturePort}/transcript.txt`;
 
   const app = await _electron.launch({
     executablePath: EXE,
@@ -232,6 +238,7 @@ async function main() {
         'getPathForFile',
         'registerRemote',
         'fetchFeed',
+        'fetchText',
       ]) {
         if (!r.keys.includes(k)) throw new Error('media 桥缺方法 ' + k);
       }
@@ -282,12 +289,13 @@ async function main() {
       return { contentRange: r.contentRange, badStatus: r.badStatus };
     });
 
-    await check('RSS 抓取 + 远程媒体同源代理（__remote__ Range 206）', async () => {
+    await check('RSS 抓取 + 文字稿抓取（fetchText）+ 远程媒体同源代理（__remote__ Range 206）', async () => {
       const r = await win.evaluate(
-        async ({ feed, audio }) => {
+        async ({ feed, audio, transcript }) => {
           const f = await window.englishmate.media.fetchFeed(feed);
+          const tx = await window.englishmate.media.fetchText(transcript);
           const reg = await window.englishmate.media.registerRemote(audio, 'audio');
-          if (!reg.ok || !reg.url) return { error: 'registerRemote: ' + JSON.stringify(reg), feed: f };
+          if (!reg.ok || !reg.url) return { error: 'registerRemote: ' + JSON.stringify(reg), feed: f, tx };
           const res = await fetch(reg.url, { headers: { Range: 'bytes=5-14' } });
           const ab = new Uint8Array(await res.arrayBuffer());
           const head = await fetch(reg.url, { method: 'HEAD' });
@@ -295,6 +303,9 @@ async function main() {
             feedOk: f.ok,
             feedHasTitle: typeof f.text === 'string' && f.text.includes('Verify Podcast'),
             feedHasEnc: typeof f.text === 'string' && f.text.includes('/ep1.mp3'),
+            txOk: tx.ok === true,
+            txHasText: typeof tx.text === 'string' && tx.text.includes('Hello transcript line two.'),
+            txContentType: tx.contentType,
             remoteUrl: reg.url.startsWith('app://englishmate/__remote__/') ? 'same-origin' : reg.url,
             status: res.status,
             len: ab.byteLength,
@@ -305,18 +316,19 @@ async function main() {
             headStatus: head.status,
           };
         },
-        { feed: feedUrl, audio: audioUrl },
+        { feed: feedUrl, audio: audioUrl, transcript: transcriptUrl },
       );
       if (r.error) throw new Error(r.error);
       if (!r.feedOk) throw new Error('fetchFeed 失败: ' + JSON.stringify(r.feed));
       if (!r.feedHasTitle || !r.feedHasEnc) throw new Error('RSS 文本缺少标题或 enclosure: ' + JSON.stringify(r));
+      if (!r.txOk || !r.txHasText) throw new Error('fetchText 失败: ' + JSON.stringify(r));
       if (r.remoteUrl !== 'same-origin') throw new Error('远程地址不是同源代理: ' + r.remoteUrl);
       if (r.status !== 206 || r.len !== 10) throw new Error(`Range 代理响应异常: ${r.status}/${r.len}`);
       if (r.contentRange !== 'bytes 5-14/1000') throw new Error('Content-Range=' + r.contentRange);
       if (r.firstByte !== 5) throw new Error('代理字节内容不对: ' + r.firstByte);
       if (r.acceptRanges !== 'bytes') throw new Error('Accept-Ranges=' + r.acceptRanges);
       if (r.headStatus !== 200) throw new Error('HEAD 状态=' + r.headStatus);
-      return { contentRange: r.contentRange, contentType: r.contentType, head: r.headStatus };
+      return { contentRange: r.contentRange, contentType: r.contentType, head: r.headStatus, transcript: r.txContentType };
     });
 
     await check('同名字幕自动匹配（findSubtitle IPC）', async () => {
@@ -345,6 +357,24 @@ async function main() {
       } finally {
         for (const f of [video, en, zh, noise]) fs.rmSync(f, { force: true });
       }
+    });
+
+    await check('窗口全屏 IPC（全屏播放用：setFullscreen / isFullscreen）', async () => {
+      const r = await win.evaluate(async () => {
+        const w = window.englishmate && window.englishmate.window;
+        if (!w) return { error: '缺 window 桥' };
+        const on = await w.setFullscreen(true);
+        await new Promise((res) => setTimeout(res, 900));
+        const stateOn = await w.isFullscreen();
+        const off = await w.setFullscreen(false);
+        await new Promise((res) => setTimeout(res, 900));
+        const stateOff = await w.isFullscreen();
+        return { on, stateOn, off, stateOff };
+      });
+      if (r.error) throw new Error(r.error);
+      if (!r.on?.ok || !r.stateOn?.fullscreen) throw new Error('进入全屏失败: ' + JSON.stringify(r));
+      if (!r.off?.ok || r.stateOff?.fullscreen) throw new Error('退出全屏失败: ' + JSON.stringify(r));
+      return { fullscreen: Boolean(r.stateOn.fullscreen), restored: !r.stateOff.fullscreen };
     });
 
     await check('首屏 + 刷新全程无控制台错误', async () => {

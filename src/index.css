@@ -278,3 +278,47 @@
     animation: none !important;
   }
 }
+
+/* ── 看剧学习：全屏播放舞台（视频 + 画面内字幕浮层一起全屏） ──────────── */
+.media-stage:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  max-height: none;
+  border-radius: 0;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.media-stage:fullscreen video {
+  width: 100%;
+  height: 100%;
+  max-height: 100vh;
+  max-width: 100vw;
+  object-fit: contain;
+  border-radius: 0;
+  cursor: pointer;
+}
+/* 桌面端全屏：主进程把窗口切全屏，舞台用 fixed 铺满视口（Electron 的 requestFullscreen 会挂起） */
+.media-stage-fs {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  width: 100vw;
+  height: 100vh;
+  max-height: none;
+  border-radius: 0;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.media-stage-fs video {
+  width: 100%;
+  height: 100%;
+  max-height: 100vh;
+  max-width: 100vw;
+  object-fit: contain;
+  border-radius: 0;
+  cursor: pointer;
+}

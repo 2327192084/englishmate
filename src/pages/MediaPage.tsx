@@ -34,6 +34,7 @@ import {
   addMediaWord,
   deleteMediaItem,
   desktopMedia,
+  desktopWindow,
   findMediaItemByPath,
   findMediaItemByWebFile,
   getMediaItem,
@@ -47,7 +48,15 @@ import {
   saveMediaProgress,
   setSessionVideo,
 } from '@/data/media';
-import { decodeSubtitleBytes, findCueIndex, formatClock, mergeCueTracks, parseSubtitles } from '@/lib/subtitles';
+import {
+  applyCueTiming,
+  decodeSubtitleBytes,
+  findCueIndex,
+  formatClock,
+  formatCueTime,
+  mergeCueTracks,
+  parseSubtitles,
+} from '@/lib/subtitles';
 import { clampMediaTime, makeDesktopSourceKey, makeWebSourceKey } from '@/lib/mediaIdentity';
 import { player } from '@/lib/playerState';
 import type { PlayerState } from '@/lib/playerState';
@@ -60,6 +69,9 @@ import { IconTrash } from '@/components/Icons';
 import RssPanel from '@/components/RssPanel';
 import ShadowingPanel from '@/components/ShadowingPanel';
 import ClipRecorder from '@/components/ClipRecorder';
+import OnlineSubtitleDialog from '@/components/OnlineSubtitleDialog';
+import type { OnlineSubtitleCandidate } from '@/data/onlineSubtitle';
+import { cuesToSrt } from '@/lib/transcript';
 
 /* ── 小工具 ─────────────────────────────────────────────────────────────── */
 
@@ -94,6 +106,21 @@ function formatBytes(n: number): string {
   if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
   const mb = n / (1024 * 1024);
   return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(1)} MB`;
+}
+
+/** 解析字幕时间输入：`mm:ss.SS` / `h:mm:ss.SS` / `mm:ss` / 纯秒数 */
+function parseTimeInput(input: string): number | null {
+  const t = input.trim();
+  if (!t) return null;
+  if (/^\d+(?:\.\d+)?$/.test(t)) return Number(t);
+  const m = t.match(/^(?:(\d{1,3}):)?(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?$/);
+  if (!m) return null;
+  const h = m[1] ? Number(m[1]) : 0;
+  const mi = Number(m[2]);
+  const s = Number(m[3]);
+  if (mi >= 60 || s >= 60) return null;
+  const frac = m[4] ? Number(`0.${m[4]}`) : 0;
+  return h * 3600 + mi * 60 + s + frac;
 }
 
 function langName(code: string): string {
@@ -282,6 +309,13 @@ export default function MediaPage() {
   const [shadowStep, setShadowStep] = useState<ShadowStep | null>(null);
   const [shadowActive, setShadowActive] = useState(false);
 
+  /* 在线获取字幕弹窗 / 字幕时间校准 / 全屏播放 */
+  const [onlineDialog, setOnlineDialog] = useState<{ url?: string } | null>(null);
+  const [calib, setCalib] = useState<{ index: number; start: string; end: string; error?: string } | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const isFullscreenRef = useRef(false);
+  const stageRef = useRef<HTMLDivElement>(null);
+
   /* 留白跟读：到当前句末尾暂停 gapSec 秒 → 自动跳到下一句起点继续播 */
   const gapTimerRef = useRef<number | null>(null);
   const gapNextStartRef = useRef<number | null>(null);
@@ -316,6 +350,70 @@ export default function MediaPage() {
   useEffect(() => {
     clearGap();
   }, [active?.id, clearGap]);
+
+  /* 全屏播放：桌面端走主进程窗口全屏（Electron 的 requestFullscreen 会挂起），Web 端走网页全屏 API */
+  useEffect(() => {
+    const onFs = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement && stageRef.current && document.fullscreenElement === stageRef.current));
+    };
+    document.addEventListener('fullscreenchange', onFs);
+    const dw = desktopWindow();
+    let off: (() => void) | undefined;
+    if (dw) {
+      void dw.isFullscreen().then((r) => { if (r?.ok) setIsFullscreen(Boolean(r.fullscreen)); }).catch(() => undefined);
+      off = dw.onFullscreenChange((flag) => setIsFullscreen(flag));
+    }
+    return () => {
+      document.removeEventListener('fullscreenchange', onFs);
+      off?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    isFullscreenRef.current = isFullscreen;
+  }, [isFullscreen]);
+
+  const toggleFullscreen = useCallback(async () => {
+    const dw = desktopWindow();
+    if (dw) {
+      const next = !(isFullscreenRef.current);
+      try {
+        const r = await dw.setFullscreen(next);
+        if (r?.ok) {
+          isFullscreenRef.current = Boolean(r.fullscreen);
+          setIsFullscreen(Boolean(r.fullscreen));
+        } else {
+          setToast(r?.error || '全屏切换失败');
+        }
+      } catch {
+        setToast('全屏切换失败');
+      }
+      return;
+    }
+    const el = stageRef.current;
+    if (!el) return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await el.requestFullscreen();
+      }
+    } catch {
+      setToast('当前环境不支持全屏播放');
+    }
+  }, []);
+
+  /* 切集 / 返回列表时退出全屏，避免残留 */
+  useEffect(() => {
+    if (active) return;
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    const dw = desktopWindow();
+    if (dw && isFullscreenRef.current) void dw.setFullscreen(false).catch(() => undefined);
+    isFullscreenRef.current = false;
+    setIsFullscreen(false);
+    setOnlineDialog(null);
+    setCalib(null);
+  }, [active]);
 
   cuesRef.current = cues;
   loopCueRef.current = loopCue && !shadowActive;
@@ -553,9 +651,26 @@ export default function MediaPage() {
   useEffect(() => {
     if (!active || subPick || extract) return;
     const onKey = (e: KeyboardEvent) => {
+      if (onlineDialog) return; // 弹窗自己处理 Esc
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      if (calib) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setCalib(null);
+        } else if (e.key === ' ') {
+          if (tag === 'BUTTON') return;
+          e.preventDefault();
+          player.toggle();
+        }
+        return;
+      }
+      if (e.key === 'Escape' && isFullscreenRef.current) {
+        e.preventDefault();
+        void toggleFullscreen();
+        return;
+      }
       if (e.key === ' ') {
         if (tag === 'BUTTON') return;
         e.preventDefault();
@@ -570,11 +685,16 @@ export default function MediaPage() {
         player.setLoop(!player.state.loop);
       } else if (e.key === 'm' || e.key === 'M') {
         player.setMuted(!player.state.muted);
+      } else if (e.key === 'f' || e.key === 'F') {
+        if (active?.kind !== 'audio' && videoRef.current) {
+          e.preventDefault();
+          void toggleFullscreen();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [active, subPick, extract]);
+  }, [active, subPick, extract, onlineDialog, calib, toggleFullscreen]);
 
   /* 字幕侧栏跟随当前句 */
   useEffect(() => {
@@ -1320,11 +1440,83 @@ export default function MediaPage() {
     );
   }, []);
 
+  /* ── 在线字幕 / 时间校准 / 导出 .srt ──────────────────────────────────── */
+
+  const handleOnlineImported = useCallback(
+    async (updated: MediaItem, cand: OnlineSubtitleCandidate) => {
+      setActive((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev));
+      setOnlineDialog(null);
+      setSelected(null);
+      setCalib(null);
+      await refreshList();
+      setToast(
+        `已导入在线字幕：${updated.cues.length} 句（来源：${cand.title || '网页文字稿'}）${
+          cand.estimated ? '；时间轴为估算，可在字幕列表点「✎ 校准」逐句微调' : ''
+        }`,
+      );
+    },
+    [refreshList],
+  );
+
+  const openCalib = useCallback(
+    (index: number) => {
+      const cue = cuesRef.current[index];
+      if (!cue) return;
+      if (ps.playing) player.pause();
+      setSelected(null);
+      if (videoRef.current && Math.abs(timeRef.current.t - cue.start) > 0.05) {
+        player.seek(cue.start);
+      }
+      setCalib({ index, start: formatCueTime(cue.start), end: formatCueTime(cue.end) });
+    },
+    [ps.playing],
+  );
+
+  const applyCalib = useCallback(async () => {
+    if (!calib || !active) return;
+    const s = parseTimeInput(calib.start);
+    const e = parseTimeInput(calib.end);
+    if (s === null || e === null) {
+      setCalib({ ...calib, error: '时间格式应为 mm:ss.SS（如 01:23.45）或秒数' });
+      return;
+    }
+    const res = applyCueTiming(cuesRef.current, calib.index, s, e, ps.duration || active.duration || undefined);
+    if (!res.ok) {
+      setCalib({ ...calib, error: res.error });
+      return;
+    }
+    await patchMediaItem(active.id, { cues: res.cues });
+    setActive((prev) => (prev && prev.id === active.id ? { ...prev, cues: res.cues } : prev));
+    setCalib(null);
+    setToast(`已校准第 ${calib.index + 1} 句：${formatCueTime(s)} → ${formatCueTime(e)}`);
+    void refreshList();
+  }, [calib, active, ps.duration, refreshList]);
+
+  const exportSrt = useCallback(() => {
+    const list = cuesRef.current;
+    if (!active || list.length === 0) return;
+    const srt = cuesToSrt(list);
+    const blob = new Blob([srt], { type: 'application/x-subrip;charset=utf-8' });
+    const link = document.createElement('a');
+    const safe = active.title.replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60) || 'subtitles';
+    link.href = URL.createObjectURL(blob);
+    link.download = `${safe}.srt`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+    setToast(`已导出字幕：${safe}.srt（可在外部工具继续校对后导入）`);
+  }, [active]);
+
   /* ── 渲染 ────────────────────────────────────────────────────────────── */
 
   const subtitleLang = ps.subtitleLang;
   const showEn = subtitleLang !== 'zh';
   const showZh = subtitleLang !== 'en';
+
+  /** 视频（非纯音频）在播时字幕显示在视频画面内的浮层里，不占下方大字幕区 */
+  const showOverlay = Boolean(videoUrl && active && active.kind !== 'audio');
+  const calibCue = calib && active ? active.cues[calib.index] ?? null : null;
 
   const prepBusy = prep?.phase === 'preparing' || prep?.phase === 'transcoding';
 
@@ -1538,6 +1730,14 @@ export default function MediaPage() {
               </h1>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setOnlineDialog({})}
+                className="tf-btn px-2 py-1 text-[11px]"
+                title="从订阅单集网页或文字稿页在线获取文字稿 / 字幕，或粘贴文字稿、导入在线 .srt / .vtt"
+              >
+                {active.cues.length > 0 ? '在线换字幕' : '在线获取字幕'}
+              </button>
               {desktop && (
                 <>
                   <button
@@ -1632,14 +1832,21 @@ export default function MediaPage() {
                   </button>
                 </div>
               ) : videoUrl ? (
-                <div className={active.kind === 'audio' ? 'relative' : ''}>
+                <div
+                  ref={stageRef}
+                  className={
+                    active.kind === 'audio'
+                      ? 'relative'
+                      : `media-stage relative overflow-hidden rounded-xl bg-black${isFullscreen ? ' media-stage-fs' : ''}`
+                  }
+                >
                 <video
                   ref={videoRef}
                   src={videoUrl}
                   className={
                     active.kind === 'audio'
                       ? 'hidden'
-                      : 'max-h-[56vh] w-full cursor-pointer rounded-xl bg-black'
+                      : 'max-h-[56vh] w-full cursor-pointer bg-black'
                   }
                   playsInline
                   preload="metadata"
@@ -1789,6 +1996,68 @@ export default function MediaPage() {
                     </button>
                   </div>
                 )}
+                {/* 视频内字幕浮层：画面上直接显示当前句，单词仍可点击查释义；全屏时同样可见 */}
+                {active.kind !== 'audio' && ps.subtitleOn && currentCue && (
+                  <div
+                    className="absolute inset-x-0 bottom-0 z-10 flex flex-col items-center gap-1 bg-gradient-to-t from-black/85 via-black/55 to-transparent px-3 pb-2.5 pt-10 text-center"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {showEn && !shadowStep?.hideText && (
+                      <div className="max-w-[94%] text-base leading-snug text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] sm:text-lg md:text-xl">
+                        <Tokenized text={currentCue.text} onWord={(w, raw) => onWord(w, raw, currentCue)} />
+                      </div>
+                    )}
+                    {showZh && !shadowStep?.hideTranslation && currentCue.zh && (
+                      <div className="max-w-[94%] text-xs leading-snug text-white/85 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] sm:text-sm">
+                        {currentCue.zh}
+                      </div>
+                    )}
+                    {shadowStep && (shadowStep.hideText || shadowStep.hideTranslation) && (
+                      <div className="rounded-md bg-accent/25 px-2 py-0.5 text-[11px] text-white">
+                        影子跟读 · {shadowStep.name}：{shadowStep.hideText ? '字幕已遮挡' : '译文已遮挡'}，专心用耳朵听
+                      </div>
+                    )}
+                    <div className="flex w-full items-center justify-between gap-2 text-[10px] text-white/80">
+                      <span className="tf-mono">
+                        {formatCueTime(currentCue.start)} → {formatCueTime(currentCue.end)}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openCalib(curIdx)}
+                          className="rounded px-1 py-0.5 hover:text-white"
+                          title="校准这句的显示时间"
+                        >
+                          ✎ 校准时间
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void favoriteCue(currentCue)}
+                          className="rounded px-1 py-0.5 hover:text-white"
+                        >
+                          ☆ 收藏这句
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {isFullscreen && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void toggleFullscreen();
+                      }}
+                      className="absolute right-3 top-3 z-20 rounded-lg bg-black/60 px-2.5 py-1 text-xs text-white hover:bg-black/80"
+                    >
+                      退出全屏 (Esc)
+                    </button>
+                    <div className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full bg-black/45 px-3 py-1 text-[10px] text-white/70">
+                      空格 播放/暂停 · ←/→ 5 秒 · F 退出全屏
+                    </div>
+                  </>
+                )}
                 </div>
               ) : (
                 <div className="flex aspect-video w-full items-center justify-center rounded-xl bg-surface2 text-xs text-muted">
@@ -1796,15 +2065,22 @@ export default function MediaPage() {
                 </div>
               )}
 
-              {/* 当前台词大字幕 */}
-              {ps.subtitleOn && (
+              {/* 当前台词大字幕（视频在播时由画面内浮层承担；这里兜底纯音频 / 无视频 / 无字幕提示） */}
+              {ps.subtitleOn && (!showOverlay || active.cues.length === 0) && (
                 <div className="mt-2 min-h-[76px] rounded-xl border border-line bg-surface px-4 py-3">
                   {active.cues.length === 0 ? (
                     <div className="flex flex-wrap items-center justify-between gap-2 py-1">
                       <div className="text-xs text-muted">
-                        这一集还没有字幕：可以提取内嵌字幕、添加字幕文件，或之后把字幕文件拖进来。
+                        这一集还没有字幕：可以在线获取文字稿 / 字幕、提取内嵌字幕、添加字幕文件，或把字幕文件拖进来。
                       </div>
                       <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setOnlineDialog({})}
+                          className="tf-btn tf-btn-primary px-2 py-1 text-[11px]"
+                        >
+                          在线获取文字稿 / 字幕
+                        </button>
                         {desktop && (
                           <button
                             type="button"
@@ -1820,7 +2096,7 @@ export default function MediaPage() {
                           onClick={() =>
                             desktop ? void changeExternalSubtitle() : subtitleInputRef.current?.click()
                           }
-                          className="tf-btn tf-btn-primary px-2 py-1 text-[11px]"
+                          className="tf-btn px-2 py-1 text-[11px]"
                         >
                           添加字幕文件
                         </button>
@@ -1997,7 +2273,131 @@ export default function MediaPage() {
                     { value: 'zh', label: '中' },
                   ]}
                 />
+                {active.kind !== 'audio' && videoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => void toggleFullscreen()}
+                    className={`tf-btn px-2 py-1 text-xs ${isFullscreen ? 'text-accent' : ''}`}
+                    title="全屏播放（F）；字幕显示在画面内，点击单词仍可查释义"
+                  >
+                    {isFullscreen ? '退出全屏' : '⛶ 全屏'}
+                  </button>
+                )}
               </div>
+
+              {/* 字幕时间校准（针对当前选中的那一句） */}
+              {calib && calibCue && (
+                <div className="mt-3 rounded-xl border border-accent/40 bg-surface p-3 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0 text-xs font-medium text-ink">
+                      校准第 {calib.index + 1} / {active.cues.length} 句的显示时间
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={calib.index <= 0}
+                        onClick={() => {
+                          const c = active.cues[calib.index - 1];
+                          if (c) setCalib({ index: calib.index - 1, start: formatCueTime(c.start), end: formatCueTime(c.end) });
+                        }}
+                        className="tf-btn px-2 py-0.5 text-[11px] disabled:opacity-40"
+                      >
+                        ‹ 上一句
+                      </button>
+                      <button
+                        type="button"
+                        disabled={calib.index >= active.cues.length - 1}
+                        onClick={() => {
+                          const c = active.cues[calib.index + 1];
+                          if (c) setCalib({ index: calib.index + 1, start: formatCueTime(c.start), end: formatCueTime(c.end) });
+                        }}
+                        className="tf-btn px-2 py-0.5 text-[11px] disabled:opacity-40"
+                      >
+                        下一句 ›
+                      </button>
+                    </div>
+                  </div>
+                  <div className="mt-1.5 text-xs leading-relaxed text-ink/85">
+                    {calibCue.text}
+                    {calibCue.zh && <div className="mt-0.5 text-[11px] text-muted">{calibCue.zh}</div>}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-end gap-2">
+                    <label className="flex flex-col gap-0.5 text-[10px] text-muted">
+                      开始
+                      <input
+                        type="text"
+                        value={calib.start}
+                        onChange={(e) => setCalib({ ...calib, start: e.target.value, error: undefined })}
+                        className="tf-input tf-mono w-28 px-2 py-1 text-xs"
+                        placeholder="mm:ss.SS"
+                        aria-label="字幕开始时间"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-0.5 text-[10px] text-muted">
+                      结束
+                      <input
+                        type="text"
+                        value={calib.end}
+                        onChange={(e) => setCalib({ ...calib, end: e.target.value, error: undefined })}
+                        className="tf-input tf-mono w-28 px-2 py-1 text-xs"
+                        placeholder="mm:ss.SS"
+                        aria-label="字幕结束时间"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setCalib({ ...calib, start: formatCueTime(ps.time), error: undefined })}
+                      className="tf-btn px-2 py-1 text-[11px]"
+                      title="把当前播放位置填入开始时间"
+                    >
+                      设为开始
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCalib({ ...calib, end: formatCueTime(ps.time), error: undefined })}
+                      className="tf-btn px-2 py-1 text-[11px]"
+                      title="把当前播放位置填入结束时间"
+                    >
+                      设为结束
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const s = parseTimeInput(calib.start);
+                        if (s === null) {
+                          setCalib({ ...calib, error: '开始时间格式应为 mm:ss.SS' });
+                          return;
+                        }
+                        player.seek(Math.max(0, s - 0.2));
+                        player.play();
+                      }}
+                      className="tf-btn px-2 py-1 text-[11px]"
+                      title="从开始时间前 0.2 秒试听"
+                    >
+                      ▶ 试听
+                    </button>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => void applyCalib()} className="tf-btn tf-btn-primary px-3 py-1 text-xs">
+                      保存校准
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCalib(null);
+                        setToast('已取消校准');
+                      }}
+                      className="tf-btn px-3 py-1 text-xs"
+                    >
+                      取消
+                    </button>
+                    <span className="text-[10px] text-muted">
+                      当前播放位置 <span className="tf-mono">{formatCueTime(ps.time)}</span> · 空白键播放/暂停，听准后点「设为开始 / 设为结束」或直接输入
+                    </span>
+                  </div>
+                  {calib.error && <div className="mt-1.5 text-[11px] text-error">{calib.error}</div>}
+                </div>
+              )}
 
               {/* 跟读录音对比（当前句） */}
               <ClipRecorder
@@ -2077,7 +2477,7 @@ export default function MediaPage() {
               )}
 
               <div className="mt-3 text-[11px] text-muted">
-                快捷键：空格 播放/暂停 · ←/→ 5 秒 · Shift+←/→ 1 秒 · L 循环 · M 静音 · 点字幕时间可跳到该句
+                快捷键：空格 播放/暂停 · ←/→ 5 秒 · Shift+←/→ 1 秒 · L 循环 · M 静音 · F 全屏 · 点字幕时间可跳到该句
                 {desktop ? ' · 退出/切到后台/暂停时会自动保存看到哪儿' : ''}
               </div>
             </div>
@@ -2098,7 +2498,12 @@ export default function MediaPage() {
                 />
               </div>
               <div className="mb-2 flex items-center justify-between gap-2">
-                <div className="text-sm font-medium text-ink">台词字幕</div>
+                <div className="flex items-center gap-1.5">
+                  <div className="text-sm font-medium text-ink">台词字幕</div>
+                  {active.subtitleEstimated && active.cues.length > 0 && (
+                    <Chip tone="warn">时间轴估算</Chip>
+                  )}
+                </div>
                 <div className="flex items-center gap-2 text-[11px] text-muted">
                   <label className="flex cursor-pointer items-center gap-1 select-none">
                     <input
@@ -2116,16 +2521,42 @@ export default function MediaPage() {
                   >
                     {showAllCues ? '只看附近' : `显示全部 ${cues.length}`}
                   </button>
+                  {cues.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={exportSrt}
+                      className="text-accent hover:underline"
+                      title="导出当前字幕（含校准后的时间）为 .srt 文件，可在外部工具继续校对"
+                    >
+                      导出 .srt
+                    </button>
+                  )}
                 </div>
               </div>
+              {active.cues.length > 0 && (
+                <div className="mb-2 text-[10px] leading-relaxed text-muted">
+                  {active.subtitleEstimated
+                    ? '时间轴按词数估算：点每句时间旁的「✎ 校准」可在画面里对语音逐句校准；也可导出 .srt 到外部工具校对后再导入。'
+                    : '时间对不上？点每句时间旁的「✎ 校准」可对语音微调这一句的起止时间。'}
+                </div>
+              )}
               <div
                 ref={listRef}
                 className="max-h-[70vh] overflow-y-auto rounded-xl border border-line bg-surface p-1.5"
               >
                 {cues.length === 0 && (
-                  <div className="px-3 py-6 text-center text-xs leading-relaxed text-muted">
-                    暂无字幕。视频已导入并记住进度，之后可随时
-                    {desktop ? '「提取内嵌字幕」或' : ''}「添加字幕文件」，也可把字幕文件拖到本页。
+                  <div className="flex flex-col items-center gap-2 px-3 py-6 text-center text-xs leading-relaxed text-muted">
+                    <div>
+                      暂无字幕。可以先用在线文字稿 / 字幕，也可以
+                      {desktop ? '提取内嵌字幕、' : ''}添加字幕文件，或把字幕文件拖到本页。
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setOnlineDialog({})}
+                      className="tf-btn tf-btn-primary px-2.5 py-1 text-[11px]"
+                    >
+                      在线获取文字稿 / 字幕
+                    </button>
                   </div>
                 )}
                 {(showAllCues
@@ -2144,17 +2575,31 @@ export default function MediaPage() {
                         isCurrent ? 'bg-accent/15 ring-1 ring-accent/40' : 'hover:bg-surface2/60'
                       }`}
                     >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          player.seek(c.start);
-                          setSelected(null);
-                        }}
-                        className="tf-mono text-[10px] tabular-nums text-muted hover:text-accent"
-                        title="跳到这一句"
-                      >
-                        {formatClock(c.start)}
-                      </button>
+                      <div className="flex items-center justify-between gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            player.seek(c.start);
+                            setSelected(null);
+                          }}
+                          className="tf-mono text-[10px] tabular-nums text-muted hover:text-accent"
+                          title="跳到这一句"
+                        >
+                          {formatClock(c.start)}
+                          {c.end > c.start ? ` → ${formatClock(c.end)}` : ''}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openCalib(i);
+                          }}
+                          className="rounded px-1 py-0.5 text-[10px] text-muted hover:text-accent"
+                          title="校准这句的显示时间（起止时间戳）"
+                        >
+                          ✎ 校准
+                        </button>
+                      </div>
                       <div className="mt-0.5 text-[13px] leading-snug text-ink">
                         {shadowStep?.hideText ? (
                           <span className="text-xs text-muted">（{shadowStep.name}步骤已隐藏英文）</span>
@@ -2335,6 +2780,22 @@ export default function MediaPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ── 弹窗：在线获取文字稿 / 字幕 ── */}
+      {onlineDialog && active && (
+        <OnlineSubtitleDialog
+          item={active}
+          initialUrl={onlineDialog.url}
+          onClose={() => setOnlineDialog(null)}
+          onImported={(updated, cand) => void handleOnlineImported(updated, cand)}
+          onPickSubtitleFile={() => {
+            setOnlineDialog(null);
+            if (desktop) void changeExternalSubtitle();
+            else subtitleInputRef.current?.click();
+          }}
+          onToast={(m) => setToast(m)}
+        />
       )}
     </div>
   );

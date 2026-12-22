@@ -473,6 +473,12 @@ export interface MediaItem {
   coverUrl?: string;
   /** 发布日期（ISO 字符串，RSS pubDate） */
   publishedAt?: string;
+  /** 单集网页地址（RSS 条目 link；用于在线查找文字稿/字幕） */
+  pageUrl?: string;
+  /** 订阅里声明的文字稿地址（podcast:transcript） */
+  transcriptUrl?: string;
+  /** 字幕时间轴是否为估算值（在线文字稿通常没有逐句时间戳；可用「校准时间」修正） */
+  subtitleEstimated?: boolean;
 }
 
 /** 一条 RSS / Atom 订阅条目 */
@@ -487,6 +493,11 @@ export interface RssEpisode {
   duration?: number;
   publishedAt?: string;
   description?: string;
+  /** 单集网页地址（RSS <link> / Atom alternate link） */
+  link?: string;
+  /** 订阅声明的文字稿地址（<podcast:transcript>）及其 MIME 类型 */
+  transcriptUrl?: string;
+  transcriptType?: string;
 }
 
 /** 一个 RSS / Atom 订阅源（播客电台、节目） */

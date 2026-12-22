@@ -166,6 +166,8 @@ export async function importEpisode(feed: RssFeed, episode: RssEpisode): Promise
     guid: episode.guid,
     coverUrl: feed.imageUrl,
     publishedAt: episode.publishedAt,
+    pageUrl: episode.link,
+    transcriptUrl: episode.transcriptUrl,
   };
   await db.mediaItems.put(item);
   return item;

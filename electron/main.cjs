@@ -495,6 +495,20 @@ function createWindow() {
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+  // 窗口全屏状态变化（看剧播放全屏；用户用系统快捷键退出全屏时也要通知渲染层）
+  // 注意：Windows 上 enter-full-screen/leave-full-screen 触发时 isFullScreen() 还没翻转，
+  // 必须延后一小段再读，否则会把进入全屏报成 false、退出报成 true。
+  const sendFullscreenState = () => {
+    setTimeout(() => {
+      try {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('englishmate:window-fullscreen', mainWindow.isFullScreen());
+        }
+      } catch { /* ignore */ }
+    }, 80);
+  };
+  mainWindow.on('enter-full-screen', sendFullscreenState);
+  mainWindow.on('leave-full-screen', sendFullscreenState);
 
   if (isDev) {
     mainWindow.loadURL(DEV_URL);
@@ -591,6 +605,26 @@ ipcMain.handle('englishmate:version', () => {
   } catch {
     return { app: '0.1.0', electron: process.versions.electron, origin: APP_ORIGIN };
   }
+});
+
+/* ── 窗口全屏（看剧播放全屏） ──────────────────────────────────────────── */
+
+ipcMain.handle('englishmate:window-set-fullscreen', (event, flag) => {
+  const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+  if (!win || win.isDestroyed()) return { ok: false, error: '窗口不存在' };
+  win.setFullScreen(Boolean(flag));
+  // 延后广播最终状态：Windows 上全屏切换是异步的，事件与 isFullScreen() 可能晚一拍
+  setTimeout(() => {
+    try {
+      if (!win.isDestroyed()) win.webContents.send('englishmate:window-fullscreen', win.isFullScreen());
+    } catch { /* ignore */ }
+  }, 150);
+  return { ok: true, fullscreen: win.isFullScreen() };
+});
+
+ipcMain.handle('englishmate:window-is-fullscreen', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+  return { ok: true, fullscreen: Boolean(win && !win.isDestroyed() && win.isFullScreen()) };
 });
 
 /* ── 看剧学习：文件选择 / 字幕读取 / 路径登记 ──────────────────────────── */
@@ -891,6 +925,66 @@ ipcMain.handle('englishmate:media-fetch-url', async (_e, rawUrl) => {
       return { ok: false, error: '订阅源文件过大' };
     }
     return { ok: true, text: decodeSubtitleBuffer(buf), finalUrl: res.url || parsed.toString() };
+  } catch (err) {
+    const aborted = err && (err.name === 'AbortError' || err.name === 'TimeoutError');
+    return { ok: false, error: aborted ? '请求超时' : '网络请求失败' };
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+const MAX_TEXT_BYTES = 10 * 1024 * 1024;
+
+/**
+ * 抓取网页 / 纯文本 / 字幕（在线文字稿用）：
+ * 用常见浏览器 UA + HTML Accept，跟随重定向；403 等给出可操作的提示。
+ */
+ipcMain.handle('englishmate:media-fetch-text', async (_e, rawUrl) => {
+  let parsed;
+  try {
+    parsed = new URL(String(rawUrl));
+  } catch {
+    return { ok: false, error: '地址格式不正确' };
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return { ok: false, error: '只支持 http / https 地址' };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const res = await fetch(parsed.toString(), {
+      headers: {
+        accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.5',
+        'accept-language': 'en-US,en;q=0.9,zh-CN;q=0.8',
+        'user-agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      },
+      redirect: 'follow',
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      const msg =
+        res.status === 403
+          ? '站点拒绝了访问（403），可在浏览器打开该网页后复制文字稿粘贴'
+          : res.status === 404
+            ? '网页不存在（404），请检查链接'
+            : `服务器返回 ${res.status}`;
+      return { ok: false, status: res.status, error: msg };
+    }
+    const declared = Number(res.headers.get('content-length') || 0);
+    if (declared > MAX_TEXT_BYTES) {
+      return { ok: false, error: '网页内容过大' };
+    }
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > MAX_TEXT_BYTES) {
+      return { ok: false, error: '网页内容过大' };
+    }
+    return {
+      ok: true,
+      text: decodeSubtitleBuffer(buf),
+      finalUrl: res.url || parsed.toString(),
+      contentType: res.headers.get('content-type') || '',
+    };
   } catch (err) {
     const aborted = err && (err.name === 'AbortError' || err.name === 'TimeoutError');
     return { ok: false, error: aborted ? '请求超时' : '网络请求失败' };

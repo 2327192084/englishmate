@@ -7,9 +7,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  applyCueTiming,
   decodeSubtitleBytes,
   findCueIndex,
   formatClock,
+  formatCueTime,
   mergeCueTracks,
   parseSubtitles,
 } from './subtitles';
@@ -206,6 +208,64 @@ describe('时间辅助函数', () => {
     expect(formatClock(65.9)).toBe('01:05');
     expect(formatClock(3723)).toBe('1:02:03');
     expect(formatClock(-5)).toBe('00:00');
+  });
+
+  it('formatCueTime 带百分秒并支持小时位', () => {
+    expect(formatCueTime(0)).toBe('00:00.00');
+    expect(formatCueTime(65.236)).toBe('01:05.24');
+    expect(formatCueTime(3723.5)).toBe('1:02:03.50');
+    expect(formatCueTime(-1)).toBe('00:00.00');
+  });
+});
+
+describe('applyCueTiming 字幕时间校准', () => {
+  const base = [
+    { start: 0, end: 2, text: 'a' },
+    { start: 3, end: 5, text: 'b' },
+    { start: 8, end: 9, text: 'c' },
+  ];
+
+  it('更新单条起止时间（0.01 秒四舍五入），保留下标与其它句', () => {
+    const res = applyCueTiming(base, 1, 2.345, 5.678);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.cues[1]).toEqual({ start: 2.35, end: 5.68, text: 'b' });
+    expect(res.cues[0]).toBe(base[0]);
+    expect(res.cues[2]).toBe(base[2]);
+    expect(res.cues.map((c) => c.text)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('允许与相邻句重叠（只要求不越过前句开始 / 后句结束）', () => {
+    const res = applyCueTiming(base, 1, 1.5, 8.5, 20);
+    expect(res.ok).toBe(true);
+    // 第 3 句的 start 早于上一句（第 2 句）的 start=3 → 拒绝
+    expect(applyCueTiming(base, 2, 2, 9).ok).toBe(false);
+    // 第 1 句的 end 越过下一句（第 2 句）的 end=5 → 拒绝
+    expect(applyCueTiming(base, 0, 0, 5.5).ok).toBe(false);
+  });
+
+  it('拒绝非法时间：负数、end<=start、越界、非数字、越总时长、越界下标', () => {
+    for (const [s, e, d] of [
+      [-1, 2, undefined],
+      [4, 3.9, undefined],
+      [4, 4.02, undefined],
+      [3, 6.5, 6.4],
+      [Number.NaN, 4, undefined],
+      [3, Number.POSITIVE_INFINITY, undefined],
+    ] as [number, number, number | undefined][]) {
+      const r = applyCueTiming(base, 1, s, e, d);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error.length).toBeGreaterThan(0);
+    }
+    expect(applyCueTiming(base, -1, 0, 1).ok).toBe(false);
+    expect(applyCueTiming(base, 9, 0, 1).ok).toBe(false);
+    expect(applyCueTiming([], 0, 0, 1).ok).toBe(false);
+  });
+
+  it('误差在 0.005 秒内的边界允许通过', () => {
+    const ok = applyCueTiming(base, 1, 2.998, 8.003, 20);
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(ok.cues[1]).toEqual({ start: 3, end: 8, text: 'b' });
   });
 });
 

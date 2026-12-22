@@ -95,12 +95,29 @@ export interface DesktopMediaBridge {
   registerRemote: (url: string, type?: string) => Promise<{ ok: boolean; url?: string; error?: string }>;
   /** 主进程抓取 RSS / Atom 文本（绕过 CORS） */
   fetchFeed: (url: string) => Promise<{ ok: boolean; text?: string; finalUrl?: string; error?: string }>;
+  /** 主进程抓取网页 HTML / 纯文本 / 字幕（在线文字稿用，绕过 CORS） */
+  fetchText: (
+    url: string,
+  ) => Promise<{ ok: boolean; text?: string; finalUrl?: string; contentType?: string; status?: number; error?: string }>;
 }
 
 export function desktopMedia(): DesktopMediaBridge | null {
   if (typeof window === 'undefined') return null;
   const w = window as unknown as { englishmate?: { media?: DesktopMediaBridge } };
   return w.englishmate?.media ?? null;
+}
+
+/** 桌面端窗口级桥接（全屏播放用；Web 端没有，走网页全屏 API） */
+export interface DesktopWindowBridge {
+  setFullscreen: (flag: boolean) => Promise<{ ok: boolean; fullscreen?: boolean; error?: string }>;
+  isFullscreen: () => Promise<{ ok: boolean; fullscreen?: boolean }>;
+  onFullscreenChange: (cb: (fullscreen: boolean) => void) => () => void;
+}
+
+export function desktopWindow(): DesktopWindowBridge | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as { englishmate?: { window?: DesktopWindowBridge } };
+  return w.englishmate?.window ?? null;
 }
 
 export function isDesktopMediaAvailable(): boolean {

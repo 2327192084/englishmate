@@ -122,6 +122,32 @@ function linkHref(block: string): string | undefined {
   return text || undefined;
 }
 
+/** podcast:transcript 的类型优先级：纯文本 > VTT > SRT > HTML；JSON/未知类型跳过 */
+const TRANSCRIPT_TYPE_RANK: Record<string, number> = {
+  'text/plain': 0,
+  'text/vtt': 1,
+  'text/srt': 2,
+  'text/html': 3,
+};
+
+/** 从条目里挑一个最合适的 <podcast:transcript>（相对地址按 base 补全） */
+function pickTranscript(block: string, base?: string): { url: string; type?: string } | undefined {
+  const tags = block.match(/<podcast:transcript\b[^>]*>/gi) ?? [];
+  let best: { url: string; type?: string; rank: number } | undefined;
+  for (const t of tags) {
+    const href = getAttr(t, 'url');
+    if (!href) continue;
+    const rawType = (getAttr(t, 'type') ?? '').toLowerCase().split(';')[0].trim();
+    // 没写 type 的按纯文本试（常见），写了认不出的类型（application/json 等）跳过
+    const rank = rawType ? (rawType in TRANSCRIPT_TYPE_RANK ? TRANSCRIPT_TYPE_RANK[rawType] : 9) : 0.5;
+    if (rank === 9) continue;
+    const resolved = resolveUrl(href, base);
+    if (!resolved) continue;
+    if (!best || rank < best.rank) best = { url: resolved, type: rawType || undefined, rank };
+  }
+  return best ? { url: best.url, type: best.type } : undefined;
+}
+
 function parseEpisode(item: string, base?: string): RssEpisode | null {
   let url: string | undefined;
   let type: string | undefined;
@@ -154,10 +180,13 @@ function parseEpisode(item: string, base?: string): RssEpisode | null {
       }
     }
   }
-  // 兜底：条目 link
-  if (!url) url = linkHref(item);
+  // 兜底：条目 link（同时保留为单集网页地址，用于在线查找文字稿）
+  const pageLinkRaw = linkHref(item);
+  if (!url) url = pageLinkRaw;
   const resolved = url ? resolveUrl(url, base) : undefined;
   if (!resolved) return null;
+  const pageLink = pageLinkRaw ? resolveUrl(pageLinkRaw, base) : undefined;
+  const transcript = pickTranscript(item, base);
 
   if (duration === undefined) {
     const d = cleanText(extractTag(item, 'itunes:duration'));
@@ -196,6 +225,9 @@ function parseEpisode(item: string, base?: string): RssEpisode | null {
     duration,
     publishedAt,
     description: description || undefined,
+    link: pageLink,
+    transcriptUrl: transcript?.url,
+    transcriptType: transcript?.type,
   };
 }
 

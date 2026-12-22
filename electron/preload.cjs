@@ -14,6 +14,28 @@ contextBridge.exposeInMainWorld('englishmate', {
   getVersion: () => ipcRenderer.invoke('englishmate:version'),
 
   /**
+   * 窗口级操作（全屏播放用）。
+   * 为什么不用网页 API 的 element.requestFullscreen()：在 Electron 里实测该 Promise
+   * 一直挂起、全屏不生效；改由主进程 setFullScreen 控制窗口，渲染层再把播放舞台铺满视口。
+   */
+  window: {
+    /** 进入/退出窗口全屏；返回 { ok, fullscreen } */
+    setFullscreen: (flag) => ipcRenderer.invoke('englishmate:window-set-fullscreen', Boolean(flag)),
+    /** 查询当前窗口是否全屏；返回 { ok, fullscreen } */
+    isFullscreen: () => ipcRenderer.invoke('englishmate:window-is-fullscreen'),
+    /** 订阅窗口全屏状态变化（用户从系统退出全屏时也能同步）；返回取消订阅函数 */
+    onFullscreenChange: (callback) => {
+      const listener = (_event, payload) => {
+        try { callback(Boolean(payload)); } catch { /* ignore */ }
+      };
+      ipcRenderer.on('englishmate:window-fullscreen', listener);
+      return () => {
+        try { ipcRenderer.removeListener('englishmate:window-fullscreen', listener); } catch { /* ignore */ }
+      };
+    },
+  },
+
+  /**
    * 语音合成（Windows SAPI，走主进程）。
    *
    * 为什么需要它：Chromium 的 Web Speech API 只读 OneCore 语音注册表，
@@ -75,6 +97,8 @@ contextBridge.exposeInMainWorld('englishmate', {
     registerRemote: (url, type) => ipcRenderer.invoke('englishmate:media-register-remote', url, type),
     /** 主进程抓取 RSS / Atom 文本（绕过 CORS）；返回 { ok, text, finalUrl? } 或 { ok:false, error } */
     fetchFeed: (url) => ipcRenderer.invoke('englishmate:media-fetch-url', url),
+    /** 主进程抓取网页 HTML / 纯文本 / 字幕（在线文字稿用）；返回 { ok, text, finalUrl?, contentType? } 或 { ok:false, error } */
+    fetchText: (url) => ipcRenderer.invoke('englishmate:media-fetch-text', url),
     /**
      * 订阅转码任务进度事件：{ jobId, cacheKey, state:'running'|'done'|'error'|'cancelled', progress, speed?, url?, error? }
      * 返回取消订阅函数。

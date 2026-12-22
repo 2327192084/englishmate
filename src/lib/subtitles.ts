@@ -301,6 +301,62 @@ export function formatClock(seconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
 }
 
+/** 字幕时间点（带百分秒）：mm:ss.SS / h:mm:ss.SS，用于时间校准输入框与字幕浮层小字 */
+export function formatCueTime(seconds: number): string {
+  const clamped = Math.max(0, seconds);
+  const total = Math.round(clamped * 100);
+  const cs = total % 100;
+  const s = Math.floor(total / 100) % 60;
+  const m = Math.floor(total / 6000) % 60;
+  const h = Math.floor(total / 360000);
+  const base = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+  return h > 0 ? `${h}:${base}` : base;
+}
+
+export type CueTimingResult = { ok: true; cues: MediaCue[] } | { ok: false; error: string };
+
+/**
+ * 校准单条字幕的起止时间（秒）。
+ * 规则：
+ * - 不重排、不改下标（片段精练的 fromCue/toCue 依赖原下标）；
+ * - start >= 0，end - start >= 0.05；
+ * - 不越过上一句的开始时间（start >= prev.start）；
+ * - 不越过下一句的结束时间（end <= next.end）；
+ * - 已知总时长时 end 不超过总时长（+0.05 容差）；
+ * 时间按 0.01 秒四舍五入。
+ */
+export function applyCueTiming(
+  cues: MediaCue[],
+  index: number,
+  start: number,
+  end: number,
+  duration?: number,
+): CueTimingResult {
+  if (index < 0 || index >= cues.length) {
+    return { ok: false, error: '找不到要校准的字幕' };
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end)) {
+    return { ok: false, error: '时间必须是数字' };
+  }
+  const s = Math.round(start * 100) / 100;
+  const e = Math.round(end * 100) / 100;
+  if (s < 0) return { ok: false, error: '开始时间不能小于 0' };
+  if (e - s < 0.05) return { ok: false, error: '结束时间至少要比开始时间晚 0.05 秒' };
+  const prev = cues[index - 1];
+  const next = cues[index + 1];
+  if (prev && s < prev.start - 0.005) {
+    return { ok: false, error: `开始时间不能早于上一句的开始时间（${formatCueTime(prev.start)}）` };
+  }
+  if (next && e > next.end + 0.005) {
+    return { ok: false, error: `结束时间不能晚于下一句的结束时间（${formatCueTime(next.end)}）` };
+  }
+  if (duration && Number.isFinite(duration) && duration > 0 && e > duration + 0.05) {
+    return { ok: false, error: `结束时间不能超过音频总时长（${formatCueTime(duration)}）` };
+  }
+  const updated = cues.map((cue, i) => (i === index ? { ...cue, start: s, end: e } : cue));
+  return { ok: true, cues: updated };
+}
+
 /** 一条字幕是否双语（界面决定是否显示第二行） */
 export function cueIsBilingual(cue: MediaCue): boolean {
   return Boolean(cue.zh && cue.zh.trim());

@@ -126,11 +126,12 @@ describe('parseFeed · Atom 1.0', () => {
     expect(feed.imageUrl).toBeUndefined();
     expect(feed.episodes).toHaveLength(2);
 
-    // 第 1 条：link rel="enclosure" 作为媒体地址
+    // 第 1 条：link rel="enclosure" 作为媒体地址；alternate link 保留为单集网页地址
     expect(feed.episodes[0]).toEqual({
       guid: 'tag:atom.example.com,2024:1',
       title: 'Atom 第 1 集',
       url: 'https://cdn.example.com/atom1.mp3',
+      link: 'https://atom.example.com/episodes/1',
       type: 'audio/mpeg',
       duration: undefined,
       publishedAt: '2024-03-04T05:06:07.000Z',
@@ -142,6 +143,7 @@ describe('parseFeed · Atom 1.0', () => {
       guid: 'tag:atom.example.com,2024:2',
       title: 'Atom 第 2 集',
       url: 'https://atom.example.com/episodes/2',
+      link: 'https://atom.example.com/episodes/2',
       type: undefined,
       duration: undefined,
       publishedAt: '2024-03-05T05:06:07.000Z',
@@ -206,6 +208,7 @@ describe('parseFeed · 异常与空结果', () => {
       guid: 'https://example.com/valid',
       title: '有效条目',
       url: 'https://example.com/valid',
+      link: 'https://example.com/valid',
       type: undefined,
       duration: undefined,
       publishedAt: undefined,
@@ -230,6 +233,59 @@ describe('parseFeed · 异常与空结果', () => {
     expect(() => parseFeed('<html><body>hello</body></html>')).toThrow(expected);
     expect(() => parseFeed('just some plain text')).toThrow(expected);
     expect(() => parseFeed('')).toThrow(expected);
+  });
+});
+
+describe('parseFeed · 单集网页地址与 podcast:transcript', () => {
+  it('保留 <link> 单集网页地址，并按类型优先级挑出文字稿', () => {
+    const xml = `<?xml version="1.0"?>
+<rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0">
+  <channel>
+    <title>文字稿播客</title>
+    <link>https://show.example.com/</link>
+    <item>
+      <title>带文字稿与网页地址</title>
+      <guid>t-1</guid>
+      <link>https://show.example.com/episodes/t-1</link>
+      <enclosure url="https://cdn.example.com/t1.mp3" type="audio/mpeg" />
+      <podcast:transcript url="https://cdn.example.com/t1.html" type="text/html" />
+      <podcast:transcript url="https://cdn.example.com/t1.srt" type="text/srt" />
+      <podcast:transcript url="https://cdn.example.com/t1.vtt" type="text/vtt; charset=utf-8" />
+      <podcast:transcript url="https://cdn.example.com/t1.json" type="application/json" />
+    </item>
+    <item>
+      <title>相对地址且没写类型</title>
+      <guid>t-2</guid>
+      <link>https://show.example.com/episodes/t-2</link>
+      <enclosure url="https://cdn.example.com/t2.mp3" type="audio/mpeg" />
+      <podcast:transcript url="/transcripts/t2.txt" />
+    </item>
+    <item>
+      <title>没有文字稿声明</title>
+      <guid>t-3</guid>
+      <link>https://show.example.com/episodes/t-3</link>
+      <podcast:transcript url="https://cdn.example.com/t3.json" type="application/json" />
+    </item>
+  </channel>
+</rss>`;
+
+    const feed = parseFeed(xml, 'https://show.example.com/rss.xml');
+    expect(feed.episodes).toHaveLength(3);
+
+    // 第 1 条：html/srt/vtt/json 里挑 VTT（json 跳过，VTT 优先于 SRT/HTML）
+    expect(feed.episodes[0].link).toBe('https://show.example.com/episodes/t-1');
+    expect(feed.episodes[0].transcriptUrl).toBe('https://cdn.example.com/t1.vtt');
+    expect(feed.episodes[0].transcriptType).toBe('text/vtt');
+
+    // 第 2 条：相对地址按 base 补全，没写 type 时 transcriptType 为 undefined
+    expect(feed.episodes[1].link).toBe('https://show.example.com/episodes/t-2');
+    expect(feed.episodes[1].transcriptUrl).toBe('https://show.example.com/transcripts/t2.txt');
+    expect(feed.episodes[1].transcriptType).toBeUndefined();
+
+    // 第 3 条：只有认不出的 JSON 文字稿 → 视为没有
+    expect(feed.episodes[2].link).toBe('https://show.example.com/episodes/t-3');
+    expect(feed.episodes[2].transcriptUrl).toBeUndefined();
+    expect(feed.episodes[2].transcriptType).toBeUndefined();
   });
 });
 

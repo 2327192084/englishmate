@@ -27,7 +27,7 @@
 ; ─────────────────────────────────────────────────────────────────────────────
 
 #define MyAppName "EnglishMate"
-#define MyAppVersion "0.3.0"
+#define MyAppVersion "0.4.0"
 
 [Setup]
 ; 每次改脚本后重编译，GUID 不变 → 升级安装复用同一登记项（控制面板里只有一个条目）
