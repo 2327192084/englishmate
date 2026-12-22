@@ -707,6 +707,96 @@ async function transcribeCloud(opts = {}) {
   }
 }
 
+/** 构造一段 0.5 秒 16k 单声道静音 WAV（测试连接用，不落盘） */
+function makeTestWav(seconds = 0.5, sampleRate = 16000) {
+  const samples = Math.round(seconds * sampleRate);
+  const dataSize = samples * 2;
+  const buf = Buffer.alloc(44 + dataSize);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(36 + dataSize, 4);
+  buf.write('WAVE', 8);
+  buf.write('fmt ', 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(dataSize, 40);
+  return buf;
+}
+
+/**
+ * 测试云端连接：用一段 0.5 秒静音 WAV 发一个最小转写请求。
+ * 成功返回 { ok:true, latencyMs, text? }；HTTP 错误抛带 httpStatus / detail 的 Error。
+ */
+async function testCloud(opts = {}) {
+  const { baseUrl, apiKey, model, language, fetchImpl, timeoutMs } = opts;
+  const fetchFn = fetchImpl || globalThis.fetch;
+  if (typeof fetchFn !== 'function') throw new Error('当前环境没有可用的网络请求能力');
+  const base = String(baseUrl || '').trim().replace(/\/+$/, '').replace(/\/audio\/transcriptions$/i, '');
+  if (!/^https?:\/\//i.test(base)) throw new Error('云端 Base URL 需要以 http:// 或 https:// 开头');
+  if (!apiKey || !String(apiKey).trim()) throw new Error('请先填写云端 API Key');
+  if (!model || !String(model).trim()) throw new Error('请先填写转写模型名');
+  const fd = new FormData();
+  fd.append('file', new Blob([makeTestWav()], { type: 'audio/wav' }), 'test.wav');
+  fd.append('model', String(model).trim());
+  if (language) fd.append('language', language);
+  const ctrl = new AbortController();
+  const limitMs = Math.max(2000, Number(timeoutMs) || 20000);
+  const timer = setTimeout(() => ctrl.abort(), limitMs);
+  const started = Date.now();
+  let res;
+  try {
+    res = await fetchFn(`${base}/audio/transcriptions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${String(apiKey).trim()}` },
+      body: fd,
+      signal: ctrl.signal,
+    });
+  } catch (err) {
+    if (ctrl.signal.aborted) {
+      throw new Error(`连接超时（${Math.round(limitMs / 1000)} 秒没有响应），请检查 Base URL 或网络`);
+    }
+    throw new Error(`网络请求失败：${err && err.message ? err.message : String(err)}`);
+  } finally {
+    clearTimeout(timer);
+  }
+  const latencyMs = Date.now() - started;
+  if (!res.ok) {
+    let detail = '';
+    try {
+      const text = await res.text();
+      try {
+        const j = JSON.parse(text);
+        detail = (j && ((j.error && j.error.message) || j.message)) || text;
+      } catch {
+        detail = text;
+      }
+    } catch {
+      /* ignore */
+    }
+    const err = new Error(`HTTP ${res.status}`);
+    err.httpStatus = res.status;
+    err.detail = String(detail || '').slice(0, 300);
+    throw err;
+  }
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    /* 个别服务对静音返回空响应也算连通 */
+  }
+  return {
+    ok: true,
+    latencyMs,
+    text: data && typeof data.text === 'string' ? data.text : '',
+    model: String(model).trim(),
+  };
+}
+
 module.exports = {
   WHISPER_ENGINE_VERSION,
   WHISPER_ENGINE_URLS,
@@ -724,5 +814,6 @@ module.exports = {
   resolveInput,
   transcribeLocal,
   transcribeCloud,
+  testCloud,
   makeAbortError,
 };

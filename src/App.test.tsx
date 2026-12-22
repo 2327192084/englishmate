@@ -6,7 +6,7 @@
  */
 import 'fake-indexeddb/auto';
 import { describe, expect, it, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { db, clearAllData } from '@/db';
 import App from '@/App';
@@ -181,13 +181,23 @@ describe('页面挂载', () => {
     expect(screen.getByText('万键')).toBeInTheDocument();
   });
 
-  it('设置页能挂载并显示各分组', async () => {
+  it('设置页能挂载：左侧分类导航 + 右侧单面板', async () => {
     renderAt('/settings');
-    expect(await screen.findByText('学习目标')).toBeInTheDocument();
-    // "发音" 与 "数据" 在侧边导航里也各有一个，用标题级别定位更稳
-    expect(screen.getAllByText('发音').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('数据').length).toBeGreaterThan(0);
-    expect(screen.getByText(/所有数据都在这台设备的浏览器里/)).toBeInTheDocument();
+    // 左侧分类导航里有「学习目标」，右侧默认板块的标题也是它
+    expect((await screen.findAllByText('学习目标')).length).toBeGreaterThan(0);
+    const nav = screen.getByRole('navigation', { name: '设置分类' });
+    expect(within(nav).getByRole('button', { name: '学习目标' })).toBeInTheDocument();
+    expect(within(nav).getByRole('button', { name: 'AI 字幕' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: '学习目标' })).toBeInTheDocument();
+
+    // 切到「备份与数据」：只显示当前板块，数据说明可见
+    fireEvent.click(within(nav).getByRole('button', { name: '备份与数据' }));
+    expect(screen.getByText(/所有数据都在这台设备的浏览器里/)).toBeVisible();
+
+    // 切到「AI 字幕」：能看到紧凑卡片（默认方式 + 云端 API / 本机 Whisper 两张卡）
+    fireEvent.click(within(nav).getByRole('button', { name: 'AI 字幕' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'AI 字幕' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '配置' })).toBeInTheDocument();
   });
 
   it('文章页能列出语料', async () => {

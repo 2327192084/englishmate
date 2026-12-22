@@ -18,6 +18,8 @@ export type AiRoutePreference = 'auto' | 'cloud' | 'local';
 export type LocalWhisperModel = 'tiny.en' | 'base.en' | 'small.en';
 
 export interface AiCloudConfig {
+  /** 服务商预设 id（自定义时为 'custom'）；仅用于界面展示与预设回填 */
+  provider: string;
   /** OpenAI 兼容接口根地址，如 https://api.openai.com/v1 */
   baseUrl: string;
   /** API Key（只保存在本机 localStorage） */
@@ -43,9 +45,10 @@ export const AI_CONFIG_KEY = 'englishmate.ai.config';
 export const DEFAULT_AI_CONFIG: AiConfig = {
   route: 'auto',
   cloud: {
-    baseUrl: 'https://api.openai.com/v1',
+    provider: 'siliconflow',
+    baseUrl: 'https://api.siliconflow.cn/v1',
     apiKey: '',
-    transcribeModel: 'whisper-1',
+    transcribeModel: 'FunAudioLLM/SenseVoiceSmall',
     language: 'en',
   },
   local: { model: 'base.en' },
@@ -78,12 +81,200 @@ export const LOCAL_WHISPER_MODELS: Record<
 
 export const LOCAL_WHISPER_MODEL_IDS: LocalWhisperModel[] = ['tiny.en', 'base.en', 'small.en'];
 
-/** 云端配置示例（帮助文案用） */
-export const CLOUD_PROVIDER_EXAMPLES: { name: string; baseUrl: string; model: string }[] = [
-  { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'whisper-1' },
-  { name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'whisper-large-v3-turbo' },
-  { name: '硅基流动', baseUrl: 'https://api.siliconflow.cn/v1', model: 'FunAudioLLM/SenseVoiceSmall' },
+/**
+ * 云端转写服务商预设（参考 OpenLeaner 的做法：常见服务商做成预设，选中即填好地址与模型；
+ * 「自定义」保留完全自由填写，覆盖中转站、私有部署等任何 OpenAI 兼容端点）。
+ *
+ * 这些服务商都提供 OpenAI 兼容的 `POST {baseUrl}/audio/transcriptions`。
+ * 排序按「国内可用性 + 常见度」，不是字母序。
+ */
+export type CloudProviderGroup = 'cn' | 'intl' | 'custom';
+
+export const CLOUD_PROVIDER_GROUPS: { id: CloudProviderGroup; label: string; hint: string }[] = [
+  { id: 'cn', label: '国内直连（推荐）', hint: '国内网络可直接访问，注册后拿到 Key 即可用' },
+  { id: 'intl', label: '海外服务商', hint: '国内直连通常需要代理，适合已有 Key 的用户' },
+  { id: 'custom', label: '其他', hint: '任何 OpenAI 兼容端点都填在这里' },
 ];
+
+export interface CloudProviderPreset {
+  /** 稳定 id（存进 AiCloudConfig.provider） */
+  id: string;
+  /** 界面显示名 */
+  name: string;
+  /** 分组：国内直连 / 海外 / 自定义 */
+  group: CloudProviderGroup;
+  /** 一句话说明，帮用户判断该选哪个 */
+  note: string;
+  /** 接口根地址（不含 /audio/transcriptions） */
+  baseUrl: string;
+  /** 默认转写模型 */
+  defaultModel: string;
+  /** 常用模型候选（界面做成可点的下拉建议） */
+  models: string[];
+  /** 怎么拿 Key 的指引 */
+  keyHint?: string;
+}
+
+/** 「自定义 / 中转站」预设的 id：选它时不覆盖用户已填的地址与模型 */
+export const CUSTOM_PROVIDER_ID = 'custom';
+
+/**
+ * 说明：AI 字幕需要的是「语音识别（ASR）模型」，不是聊天模型。
+ * DeepSeek、Kimi、通义千问聊天版等国产大模型没有公开的 OpenAI 兼容
+ * `/audio/transcriptions` 接口，所以不在这里；国产里可直接用于转写的
+ * 主要是硅基流动的 SenseVoice，以及国内可访问的聚合平台（302.AI / AiHubMix）。
+ */
+export const CLOUD_PROVIDERS: CloudProviderPreset[] = [
+  {
+    id: 'siliconflow',
+    name: '硅基流动 SiliconFlow',
+    group: 'cn',
+    note: '国产语音识别 SenseVoice，国内直连、便宜，注册送额度。',
+    baseUrl: 'https://api.siliconflow.cn/v1',
+    defaultModel: 'FunAudioLLM/SenseVoiceSmall',
+    models: ['FunAudioLLM/SenseVoiceSmall'],
+    keyHint: '在 cloud.siliconflow.cn 的「API 密钥」页面创建。',
+  },
+  {
+    id: '302ai',
+    name: '302.AI',
+    group: 'cn',
+    note: '国内聚合平台，可调用 Whisper，国内可用。',
+    baseUrl: 'https://api.302.ai/v1',
+    defaultModel: 'whisper-1',
+    models: ['whisper-1', 'whisper-large-v3', 'gpt-4o-transcribe'],
+    keyHint: '在 302.ai 控制台创建 API Key。',
+  },
+  {
+    id: 'aihubmix',
+    name: 'AiHubMix',
+    group: 'cn',
+    note: '聚合平台，可调用 Whisper，国内无需自备代理。',
+    baseUrl: 'https://aihubmix.com/v1',
+    defaultModel: 'whisper-1',
+    models: ['whisper-1', 'gpt-4o-transcribe'],
+    keyHint: '在 aihubmix.com 的 API Key 页面创建。',
+  },
+  {
+    id: 'openai',
+    name: 'OpenAI',
+    group: 'intl',
+    note: '官方 Whisper / GPT-4o 转写；国内直连通常不通，一般需自备代理。',
+    baseUrl: 'https://api.openai.com/v1',
+    defaultModel: 'whisper-1',
+    models: ['whisper-1', 'gpt-4o-transcribe', 'gpt-4o-mini-transcribe'],
+    keyHint: '在 platform.openai.com 的 API keys 页面创建，形如 sk- 开头。',
+  },
+  {
+    id: 'groq',
+    name: 'Groq',
+    group: 'intl',
+    note: '速度极快、有免费额度，Whisper 系列托管。',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    defaultModel: 'whisper-large-v3-turbo',
+    models: ['whisper-large-v3-turbo', 'whisper-large-v3'],
+    keyHint: '在 console.groq.com 的 API Keys 页面创建。',
+  },
+  {
+    id: 'together',
+    name: 'Together AI',
+    group: 'intl',
+    note: 'Whisper 系列托管，按量计费。',
+    baseUrl: 'https://api.together.xyz/v1',
+    defaultModel: 'whisper-large-v3-turbo',
+    models: ['whisper-large-v3-turbo', 'whisper-large-v3', 'distil-whisper-large-v3-en'],
+    keyHint: '在 api.together.ai 的 Settings → API Keys 页面创建。',
+  },
+  {
+    id: 'fireworks',
+    name: 'Fireworks AI',
+    group: 'intl',
+    note: 'Whisper v3 系列托管，速度较快。',
+    baseUrl: 'https://api.fireworks.ai/inference/v1',
+    defaultModel: 'whisper-v3-large-turbo',
+    models: ['whisper-v3-large-turbo', 'whisper-v3-large', 'whisper-v3-turbo'],
+    keyHint: '在 fireworks.ai 的 API Keys 页面创建。',
+  },
+  {
+    id: 'deepinfra',
+    name: 'DeepInfra',
+    group: 'intl',
+    note: 'Whisper 系列托管，价格便宜。',
+    baseUrl: 'https://api.deepinfra.com/v1/openai',
+    defaultModel: 'openai/whisper-large-v3-turbo',
+    models: ['openai/whisper-large-v3-turbo', 'openai/whisper-large-v3'],
+    keyHint: '在 deepinfra.com 的 API Tokens 页面创建。',
+  },
+  {
+    id: 'mistral',
+    name: 'Mistral AI',
+    group: 'intl',
+    note: 'Voxtral 语音模型，支持转写与语言识别。',
+    baseUrl: 'https://api.mistral.ai/v1',
+    defaultModel: 'voxtral-mini-latest',
+    models: ['voxtral-mini-latest'],
+    keyHint: '在 console.mistral.ai 的 API Keys 页面创建。',
+  },
+  {
+    id: CUSTOM_PROVIDER_ID,
+    name: '自定义 / 中转站',
+    group: 'custom',
+    note: '任何 OpenAI 兼容的 POST /audio/transcriptions 端点都能填，例如中转站、私有部署、或其它国产语音识别服务。',
+    baseUrl: '',
+    defaultModel: '',
+    models: [],
+    keyHint: '地址填到 /v1 为止即可，不要带 /audio/transcriptions。',
+  },
+];
+
+export function findCloudProvider(id: string | undefined | null): CloudProviderPreset | undefined {
+  if (!id) return undefined;
+  return CLOUD_PROVIDERS.find((p) => p.id === id);
+}
+
+/** 根据 Base URL 推断对应预设（用于旧配置/手工粘贴地址后回显服务商名） */
+export function detectCloudProvider(baseUrl: string): CloudProviderPreset | undefined {
+  const raw = normalizeBaseUrl(baseUrl).toLowerCase();
+  if (!raw) return undefined;
+  for (const p of CLOUD_PROVIDERS) {
+    if (p.baseUrl && raw === normalizeBaseUrl(p.baseUrl).toLowerCase()) return p;
+  }
+  // 没完全相等时按 host + 路径前缀再找一遍（例如地址多了 /openai 后缀）
+  let host = '';
+  try {
+    host = new URL(raw).hostname.toLowerCase();
+  } catch {
+    return undefined;
+  }
+  for (const p of CLOUD_PROVIDERS) {
+    if (!p.baseUrl) continue;
+    try {
+      const ph = new URL(p.baseUrl).hostname.toLowerCase();
+      if (ph === host && raw.startsWith(normalizeBaseUrl(p.baseUrl).toLowerCase())) return p;
+    } catch {
+      /* ignore */
+    }
+  }
+  return undefined;
+}
+
+/** 云端配置的展示名：优先预设名，其次按地址推断，最后「云端 API」 */
+export function cloudProviderLabel(cloud: { provider?: string; baseUrl?: string }): string {
+  const p = findCloudProvider(cloud?.provider);
+  if (p) return p.name;
+  const byUrl = detectCloudProvider(cloud?.baseUrl ?? '');
+  if (byUrl) return byUrl.name;
+  return '自定义端点';
+}
+
+/** 把 API Key 脱敏成 sk-…4821 形式（只留前缀与末 4 位，便于确认用的是哪把 Key） */
+export function maskApiKey(key: string): string {
+  const s = String(key ?? '').trim();
+  if (!s) return '';
+  if (s.length <= 8) return `${s.slice(0, 2)}…${s.slice(-2)}`;
+  const hasPrefix = /^sk-/i.test(s);
+  return `${hasPrefix ? s.slice(0, 3) : s.slice(0, 2)}…${s.slice(-4)}`;
+}
 
 /** 进度阶段 → 中文文案（主进程 ai-progress 事件的 stage 字段） */
 export const AI_STAGE_LABELS: Record<string, string> = {
@@ -178,12 +369,18 @@ function coerceConfig(raw: unknown): AiConfig {
   const cloud = obj.cloud;
   if (cloud && typeof cloud === 'object') {
     const c = cloud as Record<string, unknown>;
+    if (typeof c.provider === 'string' && c.provider.trim()) out.cloud.provider = c.provider.trim();
     if (typeof c.baseUrl === 'string' && c.baseUrl.trim()) out.cloud.baseUrl = normalizeBaseUrl(c.baseUrl);
     if (typeof c.apiKey === 'string') out.cloud.apiKey = c.apiKey.trim();
     if (typeof c.transcribeModel === 'string' && c.transcribeModel.trim()) {
       out.cloud.transcribeModel = c.transcribeModel.trim();
     }
     if (typeof c.language === 'string') out.cloud.language = c.language.trim();
+  }
+  // 旧配置没有 provider 字段：按地址推断一个，推断不出就保持默认/自定义
+  if (!findCloudProvider(out.cloud.provider)) {
+    const detected = detectCloudProvider(out.cloud.baseUrl);
+    out.cloud.provider = detected ? detected.id : CUSTOM_PROVIDER_ID;
   }
   const local = obj.local;
   if (local && typeof local === 'object') {

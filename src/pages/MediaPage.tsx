@@ -21,6 +21,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import type {
   MediaCue,
   MediaItem,
@@ -92,6 +93,19 @@ function mediaKindOf(name: string, probe?: MediaProbe): 'video' | 'audio' {
 function extsLower(name: string): string {
   const i = name.lastIndexOf('.');
   return i >= 0 ? name.slice(i + 1).toLowerCase() : '';
+}
+
+/** 媒体库分类：播客（RSS 订阅）/ 音频（本机音频）/ 视频（本机视频） */
+type MediaCategory = 'video' | 'audio' | 'podcast';
+const MEDIA_CATEGORY_LABELS: Record<MediaCategory, string> = {
+  video: '视频',
+  audio: '音频',
+  podcast: '播客',
+};
+function mediaCategoryOf(it: MediaItem): MediaCategory {
+  if (it.origin === 'rss') return 'podcast';
+  if (it.kind === 'audio') return 'audio';
+  return 'video';
 }
 
 function stripExt(name: string): string {
@@ -273,6 +287,7 @@ interface PrepState {
 }
 
 export default function MediaPage() {
+  const navigate = useNavigate();
   const [items, setItems] = useState<MediaItem[] | null>(null);
   const [active, setActive] = useState<MediaItem | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
@@ -307,6 +322,8 @@ export default function MediaPage() {
   const listRef = useRef<HTMLDivElement>(null);
 
   const [tab, setTab] = useState<'library' | 'rss'>('library');
+  /** 我的媒体分类筛选：全部 / 视频 / 音频 / 播客 */
+  const [kindFilter, setKindFilter] = useState<'all' | MediaCategory>('all');
   const [shadowStep, setShadowStep] = useState<ShadowStep | null>(null);
   const [shadowActive, setShadowActive] = useState(false);
 
@@ -1536,6 +1553,18 @@ export default function MediaPage() {
 
   const prepBusy = prep?.phase === 'preparing' || prep?.phase === 'transcoding';
 
+  /* 媒体库分类统计与筛选：全部 / 视频 / 音频 / 播客 */
+  const categoryCounts: Record<MediaCategory, number> = { video: 0, audio: 0, podcast: 0 };
+  for (const it of items ?? []) categoryCounts[mediaCategoryOf(it)] += 1;
+  const visibleItems: MediaItem[] =
+    kindFilter === 'all' ? (items ?? []) : (items ?? []).filter((it) => mediaCategoryOf(it) === kindFilter);
+  const categoryOptions: { value: 'all' | MediaCategory; label: string; count: number }[] = [
+    { value: 'all', label: '全部', count: items?.length ?? 0 },
+    { value: 'video', label: MEDIA_CATEGORY_LABELS.video, count: categoryCounts.video },
+    { value: 'audio', label: MEDIA_CATEGORY_LABELS.audio, count: categoryCounts.audio },
+    { value: 'podcast', label: MEDIA_CATEGORY_LABELS.podcast, count: categoryCounts.podcast },
+  ];
+
   return (
     <div
       className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8"
@@ -1661,7 +1690,8 @@ export default function MediaPage() {
             <>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
                 <span>
-                  共 {items.length} 集 · 查过的词会进入自定义词库「看剧生词」，收藏的台词会进入自定义文章「看剧收藏」
+                  共 {items.length} 集
+                  {kindFilter !== 'all' ? `，当前显示 ${visibleItems.length} 集` : ''} · 查过的词会进入自定义词库「看剧生词」，收藏的台词会进入自定义文章「看剧收藏」
                   {desktop ? '' : ' · 浏览器版每次打开需重新选择视频文件'}
                 </span>
                 {desktop && cache && (cache.files > 0 || cache.bytes > 0) && (
@@ -1673,8 +1703,52 @@ export default function MediaPage() {
                   </span>
                 )}
               </div>
+              <div className="mb-4 flex flex-wrap items-center gap-1.5" role="tablist" aria-label="媒体分类">
+                {categoryOptions.map((opt) => {
+                  const active = kindFilter === opt.value;
+                  const icon = opt.value === 'all' ? '📚' : opt.value === 'video' ? '🎬' : opt.value === 'audio' ? '🎧' : '🎙️';
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setKindFilter(opt.value)}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition ${
+                        active
+                          ? 'border-accent bg-accent/15 font-medium text-accent'
+                          : 'border-line bg-surface text-muted hover:border-accent/60 hover:text-ink'
+                      }`}
+                    >
+                      <span aria-hidden="true" className="text-[13px] leading-none">
+                        {icon}
+                      </span>
+                      {opt.label}
+                      <span
+                        className={`rounded-full px-1.5 py-px text-[10px] ${
+                          active ? 'bg-accent/20 text-accent' : 'bg-surface2 text-muted'
+                        }`}
+                      >
+                        {opt.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {visibleItems.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-xs text-muted">
+                  {kindFilter === 'all'
+                    ? '还没有媒体'
+                    : `还没有${kindFilter === 'video' ? '视频' : kindFilter === 'audio' ? '本机音频' : '播客'}——`}
+                  {kindFilter === 'podcast'
+                    ? '切到上方「播客 / 电台订阅」粘贴 RSS 地址添加并「加入学习」。'
+                    : kindFilter !== 'all'
+                      ? '点右上角「导入剧集」或把文件拖进来。'
+                      : ''}
+                </div>
+              ) : (
               <div className="grid gap-3 sm:grid-cols-2">
-                {items.map((it) => {
+                {visibleItems.map((it) => {
                   const pct =
                     it.progress && it.duration && it.duration > 0
                       ? Math.min(100, (it.progress.currentTime / it.duration) * 100)
@@ -1729,6 +1803,7 @@ export default function MediaPage() {
                   );
                 })}
               </div>
+              )}
             </>
           )}
         </>
@@ -2855,6 +2930,10 @@ export default function MediaPage() {
           onClose={() => setAiDialog(false)}
           onImported={(updated) => void handleAiImported(updated)}
           onToast={(m) => setToast(m)}
+          onOpenSettings={() => {
+            setAiDialog(false);
+            navigate('/settings');
+          }}
         />
       )}
     </div>

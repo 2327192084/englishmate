@@ -1,6 +1,11 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath, URL } from 'node:url';
+import { readFileSync } from 'node:fs';
+
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8')) as {
+  version: string;
+};
 
 /**
  * Electron 打包后页面是用 file:// 打开的，绝对路径 /assets/x.js 会被解析成
@@ -11,6 +16,9 @@ const isDesktopBuild = process.env.ENGLISHMATE_DESKTOP === '1';
 
 export default defineConfig({
   base: isDesktopBuild ? './' : '/',
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+  },
   plugins: [react()],
   resolve: {
     alias: {

@@ -47,6 +47,16 @@ export interface AiTranscribeResult {
   requestId?: string;
 }
 
+export interface AiTestCloudResult {
+  ok: boolean;
+  latencyMs?: number;
+  text?: string;
+  model?: string;
+  error?: string;
+  status?: number;
+  detail?: string;
+}
+
 export interface DesktopAiBridge {
   localStatus: () => Promise<AiLocalStatus>;
   installLocal: (payload: {
@@ -61,6 +71,12 @@ export interface DesktopAiBridge {
     cloud?: { baseUrl: string; apiKey: string; model: string };
     duration?: number;
   }) => Promise<AiTranscribeResult>;
+  testCloud: (payload: {
+    baseUrl: string;
+    apiKey: string;
+    model: string;
+    language?: string;
+  }) => Promise<AiTestCloudResult>;
   cancel: (requestId: string) => Promise<{ ok: boolean }>;
   onProgress: (cb: (ev: AiProgressEvent) => void) => () => void;
 }
@@ -139,6 +155,30 @@ export async function cancelAiRequest(requestId: string): Promise<void> {
     await bridge.cancel(requestId);
   } catch {
     /* 取消失败不影响界面复原 */
+  }
+}
+
+/**
+ * 测试云端转写连接：用一段静音样本发最小请求，验证 Base URL / Key / 模型是否可用。
+ * 成功返回 { ok:true, latencyMs }；失败返回中文错误说明。
+ */
+export async function testCloudConnection(opts: {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  language?: string;
+}): Promise<{ ok: boolean; latencyMs?: number; error?: string }> {
+  const bridge = desktopAi();
+  if (!bridge) return { ok: false, error: '连接测试只能在桌面端使用' };
+  try {
+    const res = await bridge.testCloud(opts);
+    if (res?.ok) return { ok: true, latencyMs: res.latencyMs };
+    if (typeof res?.status === 'number') {
+      return { ok: false, error: describeHttpError(res.status, res.detail) };
+    }
+    return { ok: false, error: res?.error || '连接测试失败' };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : '连接测试失败' };
   }
 }
 

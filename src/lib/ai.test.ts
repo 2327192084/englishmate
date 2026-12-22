@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   aiSubtitleName,
+  CLOUD_PROVIDERS,
+  CLOUD_PROVIDER_GROUPS,
+  cloudProviderLabel,
+  CUSTOM_PROVIDER_ID,
   describeHttpError,
+  detectCloudProvider,
+  findCloudProvider,
+  maskApiKey,
   describeAiStage,
   isCloudConfigured,
   isValidBaseUrl,
@@ -205,5 +212,69 @@ describe('错误文案与名称', () => {
   it('模型清单包含三种英文模型', () => {
     expect(Object.keys(LOCAL_WHISPER_MODELS)).toEqual(['tiny.en', 'base.en', 'small.en']);
     expect(LOCAL_WHISPER_MODELS['base.en'].fileName).toBe('ggml-base.en.bin');
+  });
+});
+
+describe('云端服务商预设', () => {
+  it('默认配置使用国产硅基流动（国内直连），而不是海外服务商', () => {
+    expect(DEFAULT_AI_CONFIG.cloud.provider).toBe('siliconflow');
+    expect(DEFAULT_AI_CONFIG.cloud.baseUrl).toBe('https://api.siliconflow.cn/v1');
+    expect(DEFAULT_AI_CONFIG.cloud.transcribeModel).toBe('FunAudioLLM/SenseVoiceSmall');
+  });
+
+  it('国内直连服务商排在最前，海外与自定义分组在后，id 唯一、默认值合法', () => {
+    const ids = CLOUD_PROVIDERS.map((p) => p.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ['openai', 'groq', 'siliconflow', '302ai', 'aihubmix', 'together', 'fireworks', 'deepinfra', 'mistral', CUSTOM_PROVIDER_ID]) {
+      expect(ids).toContain(id);
+    }
+    // 分组顺序：cn → intl → custom
+    const groups = CLOUD_PROVIDERS.map((p) => p.group);
+    expect(groups.indexOf('intl')).toBeGreaterThan(groups.lastIndexOf('cn'));
+    expect(groups.lastIndexOf('cn')).toBeLessThan(groups.indexOf('intl'));
+    expect(groups[groups.length - 1]).toBe('custom');
+    // 第一个就是国产硅基流动
+    expect(CLOUD_PROVIDERS[0].id).toBe('siliconflow');
+    expect(CLOUD_PROVIDER_GROUPS.map((g) => g.id)).toEqual(['cn', 'intl', 'custom']);
+    for (const p of CLOUD_PROVIDERS) {
+      expect(p.name.length).toBeGreaterThan(0);
+      expect(p.note.length).toBeGreaterThan(0);
+      if (p.id === CUSTOM_PROVIDER_ID) {
+        expect(p.baseUrl).toBe('');
+        expect(p.models).toEqual([]);
+        continue;
+      }
+      expect(isValidBaseUrl(p.baseUrl)).toBe(true);
+      expect(p.models).toContain(p.defaultModel);
+    }
+  });
+
+  it('findCloudProvider 按 id 取预设，未知返回 undefined', () => {
+    expect(findCloudProvider('groq')?.baseUrl).toBe('https://api.groq.com/openai/v1');
+    expect(findCloudProvider(CUSTOM_PROVIDER_ID)?.name).toContain('自定义');
+    expect(findCloudProvider('not-exist')).toBeUndefined();
+    expect(findCloudProvider(undefined)).toBeUndefined();
+  });
+
+  it('detectCloudProvider 按地址识别服务商', () => {
+    expect(detectCloudProvider('https://api.groq.com/openai/v1')?.id).toBe('groq');
+    expect(detectCloudProvider('https://api.siliconflow.cn/v1/')?.id).toBe('siliconflow');
+    expect(detectCloudProvider('https://api.together.xyz/v1')?.id).toBe('together');
+    expect(detectCloudProvider('https://my-proxy.example.com/v1')).toBeUndefined();
+    expect(detectCloudProvider('')).toBeUndefined();
+  });
+
+  it('cloudProviderLabel：预设名 → 按地址推断 → 自定义端点', () => {
+    expect(cloudProviderLabel({ provider: 'groq', baseUrl: 'https://api.groq.com/openai/v1' })).toBe('Groq');
+    expect(cloudProviderLabel({ provider: '', baseUrl: 'https://api.together.xyz/v1' })).toBe('Together AI');
+    expect(cloudProviderLabel({ provider: 'nope', baseUrl: 'https://my-proxy.example.com/v1' })).toBe('自定义端点');
+    expect(cloudProviderLabel({})).toBe('自定义端点');
+  });
+
+  it('maskApiKey 只保留前缀与末 4 位', () => {
+    expect(maskApiKey('sk-1234567890abcd')).toBe('sk-…abcd');
+    expect(maskApiKey('gsk_ABCDEFG1234')).toBe('gs…1234');
+    expect(maskApiKey('')).toBe('');
+    expect(maskApiKey('short')).toBe('sh…rt');
   });
 });

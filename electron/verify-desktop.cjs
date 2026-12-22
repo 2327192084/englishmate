@@ -382,24 +382,28 @@ async function main() {
       return { fullscreen: Boolean(r.stateOn.fullscreen), restored: !r.stateOff.fullscreen };
     });
 
-    await check('AI 字幕桥（ai.localStatus / ai.transcribe 错误路径 / ai.cancel）', async () => {
+    await check('AI 字幕桥（ai.localStatus / ai.transcribe 错误路径 / ai.testCloud / ai.cancel）', async () => {
       const r = await win.evaluate(async () => {
         const ai = window.englishmate && window.englishmate.ai;
         if (!ai) return { error: '缺 ai 桥' };
         const keys = Object.keys(ai);
         const st = await ai.localStatus();
         const bad = await ai.transcribe({ route: 'nope', requestId: 'verify-bad' });
+        const badCloud = await ai.testCloud({ baseUrl: 'not-a-url', apiKey: 'x', model: 'm' });
         const cancel = await ai.cancel('verify-not-running');
-        return { keys, st, bad, cancel };
+        return { keys, st, bad, badCloud, cancel };
       });
       if (r.error) throw new Error(r.error);
-      for (const k of ['localStatus', 'installLocal', 'transcribe', 'cancel', 'onProgress']) {
+      for (const k of ['localStatus', 'installLocal', 'transcribe', 'testCloud', 'cancel', 'onProgress']) {
         if (!r.keys.includes(k)) throw new Error('ai 桥缺方法 ' + k);
       }
       if (!r.st || typeof r.st.installed !== 'boolean' || typeof r.st.engine !== 'boolean' || !r.st.models) {
         throw new Error('localStatus 结构异常: ' + JSON.stringify(r.st));
       }
       if (!r.bad || r.bad.ok !== false || !r.bad.error) throw new Error('非法 route 应返回错误: ' + JSON.stringify(r.bad));
+      if (!r.badCloud || r.badCloud.ok !== false || !r.badCloud.error) {
+        throw new Error('testCloud 非法地址应返回错误: ' + JSON.stringify(r.badCloud));
+      }
       if (!r.cancel || typeof r.cancel.ok !== 'boolean') throw new Error('cancel 返回异常: ' + JSON.stringify(r.cancel));
       return {
         keys: r.keys,
@@ -407,6 +411,7 @@ async function main() {
         engine: Boolean(r.st.engine),
         models: Object.keys(r.st.models || {}),
         badRejected: true,
+        badCloudRejected: true,
       };
     });
 

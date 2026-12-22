@@ -14,14 +14,41 @@ import {
   isDefaultShortcuts,
 } from '@/lib/keys';
 import { Segmented } from '@/components/ui';
+import AiSettingsSection from '@/components/AiSettingsSection';
 import { IconDownload, IconRefresh, IconTrash, IconUpload, IconVolume } from '@/components/Icons';
 import { canSpeak, isVoiceQualityDegraded, speak } from '@/lib/speech';
 import { playKeySound } from '@/lib/sound';
+
+type Category = 'goals' | 'speech' | 'keys' | 'shortcuts' | 'appearance' | 'ai' | 'data' | 'about';
+
+/**
+ * 设置分类（参考 OpenLeaner 的做法：左侧分类 + 右侧单面板）。
+ *
+ * 为什么改：之前一页从上往下堆了 8 个板块，找「AI 字幕」要一路滚到底；
+ * 用户来设置页是来找某一件事的，不是来通读的。分类只留真正存在的板块，
+ * 不摆空分类。
+ */
+const CATEGORY_GROUPS: { group: string; items: { id: Category; label: string }[] }[] = [
+  {
+    group: '常用',
+    items: [
+      { id: 'goals', label: '学习目标' },
+      { id: 'speech', label: '发音' },
+      { id: 'keys', label: '键盘与音效' },
+      { id: 'shortcuts', label: '练习快捷键' },
+      { id: 'appearance', label: '外观' },
+      { id: 'ai', label: 'AI 字幕' },
+    ],
+  },
+  { group: '数据', items: [{ id: 'data', label: '备份与数据' }] },
+  { group: '其他', items: [{ id: 'about', label: '关于' }] },
+];
 
 export default function SettingsPage() {
   const { settings, update } = useSettings();
   const fileRef = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
+  const [cat, setCat] = useState<Category>('goals');
   /**
    * 语音质量是否降级（null = 还在探测）。
    * 探测要起一次主进程 PowerShell（几百毫秒），所以只在设置页做一次，
@@ -81,7 +108,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 py-8">
+    <div className="mx-auto w-full max-w-4xl px-4 py-8">
       <header className="mb-6">
         <h1 className="text-xl font-semibold text-ink">设置</h1>
         <p className="mt-1 text-sm text-muted">偏好保存在本地，换设备请用备份导入</p>
@@ -99,8 +126,44 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* 学习目标 */}
-      <Section title="学习目标" hint="决定每天给你排多少新词、复习上限">
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:gap-7">
+        {/* 左侧分类导航（移动端折成横向换行） */}
+        <nav
+          aria-label="设置分类"
+          className="flex shrink-0 flex-wrap gap-1 sm:sticky sm:top-4 sm:w-40 sm:flex-col sm:flex-nowrap"
+        >
+          {CATEGORY_GROUPS.map((group) => (
+            <div key={group.group} className="contents sm:block">
+              <div className="hidden px-3 pb-1 pt-3 text-[10px] tracking-wider text-muted/60 sm:block">
+                {group.group}
+              </div>
+              {group.items.map((item) => {
+                const active = cat === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setCat(item.id)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`rounded-lg px-3 py-1.5 text-left text-xs transition sm:w-full ${
+                      active
+                        ? 'bg-surface2 font-medium text-ink'
+                        : 'text-muted hover:bg-surface hover:text-ink'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+
+        {/* 右侧单面板：所有板块保持挂载（hidden 隐藏），这样 AI 安装进度等状态切分类不丢 */}
+        <div className="min-w-0 max-w-2xl flex-1">
+          <div hidden={cat !== 'goals'}>
+          {/* 学习目标 */}
+          <Section title="学习目标" hint="决定每天给你排多少新词、复习上限">
         <Row label="每日新词目标" hint="10–100">
           <div className="flex items-center gap-2">
             <input
@@ -146,8 +209,10 @@ export default function SettingsPage() {
         </Row>
       </Section>
 
-      {/* 发音 */}
-      <Section title="发音" hint="使用浏览器内置语音合成，无需联网">
+          </div>
+          <div hidden={cat !== 'speech'}>
+          {/* 发音 */}
+          <Section title="发音" hint="使用浏览器内置语音合成，无需联网">
         <Row label="口音">
           <Segmented<Accent>
             value={settings.accent}
@@ -206,8 +271,10 @@ export default function SettingsPage() {
         )}
       </Section>
 
-      {/* 音效 */}
-      <Section title="键盘" hint="音效由 Web Audio 实时合成，不加载音频文件">
+          </div>
+          <div hidden={cat !== 'keys'}>
+          {/* 音效 */}
+          <Section title="键盘与音效" hint="音效由 Web Audio 实时合成，不加载音频文件">
         <Row label="键盘音效">
           <Toggle value={settings.keySound} onChange={(v) => void update({ keySound: v })} />
         </Row>
@@ -239,11 +306,13 @@ export default function SettingsPage() {
         </Row>
       </Section>
 
-      {/* 快捷键 */}
-      <Section
-        title="练习快捷键"
-        hint="只在练习界面生效（网页上的输入框里不受影响）；点按钮后按下想用的键"
-      >
+          </div>
+          <div hidden={cat !== 'shortcuts'}>
+          {/* 快捷键 */}
+          <Section
+            title="练习快捷键"
+            hint="只在练习界面生效（网页上的输入框里不受影响）；点按钮后按下想用的键"
+          >
         {SHORTCUT_ACTIONS.map((action) => (
           <Row
             key={action}
@@ -290,8 +359,10 @@ export default function SettingsPage() {
         </div>
       </Section>
 
-      {/* 外观 */}
-      <Section title="外观">
+          </div>
+          <div hidden={cat !== 'appearance'}>
+          {/* 外观 */}
+          <Section title="外观">
         <Row label="主题">
           <Segmented<'dark' | 'light'>
             value={settings.theme}
@@ -305,9 +376,16 @@ export default function SettingsPage() {
         </Row>
       </Section>
 
-      {/* 数据 */}
-      <Section
-        title="数据"
+          </div>
+          <div hidden={cat !== 'ai'}>
+          {/* AI 字幕 */}
+          <AiSettingsSection />
+
+          </div>
+          <div hidden={cat !== 'data'}>
+          {/* 数据 */}
+          <Section
+            title="备份与数据"
         hint={`本机已存 ${counts.words} 个词的学习记录、${counts.sessions} 条练习历史`}
       >
         <div className="flex flex-wrap gap-2">
@@ -345,8 +423,10 @@ export default function SettingsPage() {
         </p>
       </Section>
 
-      {/* 关于 */}
-      <Section title="关于">
+          </div>
+          <div hidden={cat !== 'about'}>
+          {/* 关于 */}
+          <Section title="关于">
         <div className="space-y-1.5 text-[11px] leading-relaxed text-muted">
           <p>
             <strong className="text-ink">EnglishMate</strong> ·
@@ -403,9 +483,12 @@ export default function SettingsPage() {
               </li>
             </ul>
           </div>
-          <p className="text-muted/70">版本 0.1.0 · MIT License</p>
+          <p className="text-muted/70">版本 {__APP_VERSION__} · MIT License</p>
         </div>
       </Section>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

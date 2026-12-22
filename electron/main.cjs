@@ -678,6 +678,24 @@ ipcMain.handle('englishmate:ai-cancel', (_e, requestId) => {
   return { ok: Boolean(controller) };
 });
 
+ipcMain.handle('englishmate:ai-test-cloud', async (_e, payload) => {
+  try {
+    const out = await aiTools.testCloud({
+      baseUrl: payload?.baseUrl,
+      apiKey: payload?.apiKey,
+      model: payload?.model,
+      language: typeof payload?.language === 'string' ? payload.language : '',
+      fetchImpl: aiFetch,
+    });
+    return out;
+  } catch (err) {
+    if (err && typeof err.httpStatus === 'number') {
+      return { ok: false, status: err.httpStatus, detail: err.detail || '' };
+    }
+    return { ok: false, error: err?.message || '连接测试失败' };
+  }
+});
+
 ipcMain.handle('englishmate:ai-transcribe', async (_e, payload) => {
   const requestId = String(payload?.requestId || '');
   const route = payload?.route === 'local' ? 'local' : 'cloud';

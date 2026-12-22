@@ -79,6 +79,11 @@ contextBridge.exposeInMainWorld('englishmate', {
      * 返回 { ok:true, data, model, route } 或 { ok:false, error } / { ok:false, status, detail } / { ok:false, aborted:true }
      */
     transcribe: (payload) => ipcRenderer.invoke('englishmate:ai-transcribe', payload),
+    /**
+     * 测试云端连接：{ baseUrl, apiKey, model, language? }
+     * 返回 { ok:true, latencyMs, text?, model } 或 { ok:false, status?, detail? } / { ok:false, error }
+     */
+    testCloud: (payload) => ipcRenderer.invoke('englishmate:ai-test-cloud', payload),
     /** 取消安装或转写；返回 { ok } */
     cancel: (requestId) => ipcRenderer.invoke('englishmate:ai-cancel', requestId),
     /**
