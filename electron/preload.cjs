@@ -84,6 +84,13 @@ contextBridge.exposeInMainWorld('englishmate', {
      * 返回 { ok:true, latencyMs, text?, model } 或 { ok:false, status?, detail? } / { ok:false, error }
      */
     testCloud: (payload) => ipcRenderer.invoke('englishmate:ai-test-cloud', payload),
+    /**
+     * 文本助手（聊天模型）请求：{ baseUrl, apiKey, model, messages, maxTokens?, temperature?, timeoutMs? }
+     * 返回 { ok:true, content, model } 或 { ok:false, status?, detail? } / { ok:false, error }
+     */
+    chat: (payload) => ipcRenderer.invoke('englishmate:ai-chat', payload),
+    /** 测试文本助手连接：{ baseUrl, apiKey, model }（先 GET /models，404/405 时退化为最小对话） */
+    testChat: (payload) => ipcRenderer.invoke('englishmate:ai-test-chat', payload),
     /** 取消安装或转写；返回 { ok } */
     cancel: (requestId) => ipcRenderer.invoke('englishmate:ai-cancel', requestId),
     /**

@@ -19,6 +19,7 @@ import {
 } from '@/data/onlineSubtitle';
 import { formatCueTime } from '@/lib/subtitles';
 import { cuesToSrt } from '@/lib/transcript';
+import { assistantProviderLabel, isAssistantConfigured, loadAiConfig } from '@/lib/ai';
 
 export interface OnlineSubtitleDialogProps {
   item: MediaItem;
@@ -31,6 +32,8 @@ export interface OnlineSubtitleDialogProps {
   onPickSubtitleFile?: () => void;
   /** 找不到文字稿时直接用 AI 听写生成（桌面端） */
   onAiGenerate?: () => void;
+  /** 去设置页的「AI 字幕 → 文本助手」配置聊天模型（DeepSeek 等） */
+  onOpenSettings?: () => void;
   onToast?: (msg: string) => void;
 }
 
@@ -42,9 +45,14 @@ const SOURCE_LABEL: Record<string, string> = {
   article: '网页正文',
   plain: '粘贴的文字稿',
   'subtitle-file': '字幕文件',
+  assistant: 'AI 助手提取',
 };
 
 function sourceLabel(candidate: OnlineSubtitleCandidate): string {
+  if (candidate.isSubtitleFile) {
+    return candidate.assistantUsed ? 'AI 助手找到的字幕文件' : '字幕文件';
+  }
+  if (candidate.source === 'assistant' || candidate.assistantUsed) return 'AI 助手提取';
   return SOURCE_LABEL[candidate.source] ?? '在线文字稿';
 }
 
@@ -70,6 +78,7 @@ export default function OnlineSubtitleDialog({
   onImported,
   onPickSubtitleFile,
   onAiGenerate,
+  onOpenSettings,
   onToast,
 }: OnlineSubtitleDialogProps) {
   const defaultUrl = (initialUrl ?? item.pageUrl ?? '').trim();
@@ -83,6 +92,14 @@ export default function OnlineSubtitleDialog({
   const [pasteError, setPasteError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [desktop] = useState<boolean>(() => isDesktopMediaAvailable());
+  const [assistantInfo] = useState(() => {
+    const cfg = loadAiConfig();
+    return {
+      ready: isAssistantConfigured(cfg),
+      label: assistantProviderLabel(cfg.assistant),
+      model: cfg.assistant.model || '未设置模型',
+    };
+  });
   const startedRef = useRef(false);
   const resultRef = useRef<HTMLDivElement | null>(null);
 
@@ -272,7 +289,14 @@ export default function OnlineSubtitleDialog({
           {phase === 'searching' && (
             <div className="mt-4 flex items-center gap-2 rounded-lg border border-line bg-surface2 px-3 py-3 text-xs text-muted">
               <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-accent/30 border-t-accent" />
-              正在查找文字稿…
+              <span>
+                正在查找文字稿…
+                {assistantInfo.ready && (
+                  <span className="text-muted/80">
+                    （网页里没直接抽到文字稿时，会请 AI 助手 {assistantInfo.label} 读页面帮忙找）
+                  </span>
+                )}
+              </span>
             </div>
           )}
 
@@ -283,6 +307,21 @@ export default function OnlineSubtitleDialog({
                 {ERROR_HINT[error.code ?? 'no-transcript'] ?? '没有找到文字稿'}
               </div>
               <div className="mt-1 text-[11px] leading-relaxed text-muted">{error.message}</div>
+              {!assistantInfo.ready && onOpenSettings && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md bg-surface px-2.5 py-2 text-[11px] leading-relaxed text-muted">
+                  <span>
+                    在「设置 → AI 字幕 → 文本助手」配置 DeepSeek 等聊天模型后，没抽到文字稿的网页会自动让 AI
+                    读页面帮忙找文字稿。
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onOpenSettings}
+                    className="tf-btn shrink-0 px-2.5 py-1 text-[11px]"
+                  >
+                    去配置 AI 助手
+                  </button>
+                </div>
+              )}
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 {openRef && (
                   <a
@@ -329,6 +368,14 @@ export default function OnlineSubtitleDialog({
                 <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10px] text-accent">
                   {sourceLabel(candidate)}
                 </span>
+                {candidate.assistantUsed && (
+                  <span
+                    className="rounded bg-emerald-400/15 px-1.5 py-0.5 text-[10px] text-emerald-400"
+                    title={`由文本助手（${assistantInfo.label}）分析网页后找到/整理`}
+                  >
+                    AI 助手 · {assistantInfo.label}
+                  </span>
+                )}
                 <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink" title={candidate.title}>
                   {candidate.title || '（无标题）'}
                 </span>
@@ -462,10 +509,25 @@ export default function OnlineSubtitleDialog({
 
         {/* 底部 */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5">
-          <div className="text-[11px] leading-relaxed text-muted">
-            {desktop && onAiGenerate
-              ? '没有现成文字稿？让 AI 听写音频直接生成带时间戳的字幕。'
-              : '网页文字稿没有逐句时间轴时按词数估算，导入后可逐句校准。'}
+          <div className="min-w-0 flex-1 text-[11px] leading-relaxed text-muted">
+            <div>
+              {desktop && onAiGenerate
+                ? '没有现成文字稿？让 AI 听写音频直接生成带时间戳的字幕。'
+                : '网页文字稿没有逐句时间轴时按词数估算，导入后可逐句校准。'}
+            </div>
+            {desktop &&
+              (assistantInfo.ready ? (
+                <div className="mt-0.5 text-muted/80" data-assistant-status="ready">
+                  AI 助手已就绪：{assistantInfo.label} · {assistantInfo.model}（网页没直接抽到文字稿时自动帮找）
+                </div>
+              ) : onOpenSettings ? (
+                <div className="mt-0.5 flex flex-wrap items-center gap-1.5" data-assistant-status="off">
+                  <span>AI 助手未配置：配置 DeepSeek 等聊天模型，可让 AI 帮你从网页里找文字稿</span>
+                  <button type="button" onClick={onOpenSettings} className="tf-btn px-2 py-0.5 text-[11px]">
+                    去配置
+                  </button>
+                </div>
+              ) : null)}
           </div>
           <div className="flex items-center gap-2">
             {desktop && onAiGenerate && (

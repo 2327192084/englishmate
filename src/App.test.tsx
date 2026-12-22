@@ -197,7 +197,10 @@ describe('页面挂载', () => {
     // 切到「AI 字幕」：能看到紧凑卡片（默认方式 + 云端 API / 本机 Whisper 两张卡）
     fireEvent.click(within(nav).getByRole('button', { name: 'AI 字幕' }));
     expect(screen.getByRole('heading', { level: 2, name: 'AI 字幕' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '配置' })).toBeInTheDocument();
+    // 三张紧凑卡片：云端 API 转写 + 本机 Whisper（未安装）+ 文本助手（DeepSeek 等），未配置时各有一个「配置」
+    expect(screen.getAllByRole('button', { name: '配置' }).length).toBe(2);
+    expect(screen.getAllByText('文本助手').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/DeepSeek 等聊天模型/).length).toBeGreaterThan(0);
   });
 
   it('文章页能列出语料', async () => {

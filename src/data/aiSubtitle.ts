@@ -57,6 +57,25 @@ export interface AiTestCloudResult {
   detail?: string;
 }
 
+export interface AiChatResult {
+  ok: boolean;
+  content?: string;
+  model?: string;
+  error?: string;
+  status?: number;
+  detail?: string;
+}
+
+export interface AiTestChatResult {
+  ok: boolean;
+  latencyMs?: number;
+  mode?: string;
+  model?: string;
+  error?: string;
+  status?: number;
+  detail?: string;
+}
+
 export interface DesktopAiBridge {
   localStatus: () => Promise<AiLocalStatus>;
   installLocal: (payload: {
@@ -77,6 +96,18 @@ export interface DesktopAiBridge {
     model: string;
     language?: string;
   }) => Promise<AiTestCloudResult>;
+  /** 文本助手（聊天模型）请求：{ baseUrl, apiKey, model, messages, maxTokens? } */
+  chat: (payload: {
+    baseUrl: string;
+    apiKey: string;
+    model: string;
+    messages: { role: string; content: string }[];
+    maxTokens?: number;
+    temperature?: number;
+    timeoutMs?: number;
+  }) => Promise<AiChatResult>;
+  /** 测试文本助手连接：{ baseUrl, apiKey, model } */
+  testChat: (payload: { baseUrl: string; apiKey: string; model: string }) => Promise<AiTestChatResult>;
   cancel: (requestId: string) => Promise<{ ok: boolean }>;
   onProgress: (cb: (ev: AiProgressEvent) => void) => () => void;
 }
@@ -179,6 +210,55 @@ export async function testCloudConnection(opts: {
     return { ok: false, error: res?.error || '连接测试失败' };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : '连接测试失败' };
+  }
+}
+
+/**
+ * 测试文本助手（聊天模型）连接：GET /models，404/405 时退化为最小对话。
+ * 成功返回 { ok:true, latencyMs, mode }；失败返回中文错误说明。
+ */
+export async function testAssistantConnection(opts: {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+}): Promise<{ ok: boolean; latencyMs?: number; mode?: string; error?: string }> {
+  const bridge = desktopAi();
+  if (!bridge) return { ok: false, error: '连接测试只能在桌面端使用' };
+  try {
+    const res = await bridge.testChat(opts);
+    if (res?.ok) return { ok: true, latencyMs: res.latencyMs, mode: res.mode };
+    if (typeof res?.status === 'number') {
+      return { ok: false, error: describeHttpError(res.status, res.detail, 'chat') };
+    }
+    return { ok: false, error: res?.error || '连接测试失败' };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : '连接测试失败' };
+  }
+}
+
+/**
+ * 向文本助手（聊天模型）发一次对话请求；成功返回助手文本（未解析），失败返回中文错误。
+ */
+export async function askAssistant(opts: {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  messages: { role: string; content: string }[];
+  maxTokens?: number;
+  temperature?: number;
+  timeoutMs?: number;
+}): Promise<{ ok: boolean; content?: string; error?: string }> {
+  const bridge = desktopAi();
+  if (!bridge) return { ok: false, error: '文本助手需要在桌面端使用' };
+  try {
+    const res = await bridge.chat(opts);
+    if (res?.ok && typeof res.content === 'string') return { ok: true, content: res.content };
+    if (typeof res?.status === 'number') {
+      return { ok: false, error: describeHttpError(res.status, res.detail, 'chat') };
+    }
+    return { ok: false, error: res?.error || 'AI 助手请求失败' };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'AI 助手请求失败' };
   }
 }
 

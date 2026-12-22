@@ -1,14 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
   aiSubtitleName,
+  ASSISTANT_PROVIDERS,
+  assistantEndpoint,
+  assistantProviderLabel,
+  buildAssistantMessages,
   CLOUD_PROVIDERS,
   CLOUD_PROVIDER_GROUPS,
   cloudProviderLabel,
   CUSTOM_PROVIDER_ID,
   describeHttpError,
   detectCloudProvider,
+  findAssistantProvider,
   findCloudProvider,
+  isAssistantConfigured,
   maskApiKey,
+  parseAssistantExtraction,
+  resolveAssistantUrl,
   describeAiStage,
   isCloudConfigured,
   isValidBaseUrl,
@@ -276,5 +284,123 @@ describe('云端服务商预设', () => {
     expect(maskApiKey('gsk_ABCDEFG1234')).toBe('gs…1234');
     expect(maskApiKey('')).toBe('');
     expect(maskApiKey('short')).toBe('sh…rt');
+  });
+});
+
+describe('文本助手（DeepSeek 等聊天模型，辅助在线获取字幕）', () => {
+  it('默认配置：DeepSeek 开启但未填 Key', () => {
+    expect(DEFAULT_AI_CONFIG.assistant.enabled).toBe(true);
+    expect(DEFAULT_AI_CONFIG.assistant.provider).toBe('deepseek');
+    expect(DEFAULT_AI_CONFIG.assistant.baseUrl).toBe('https://api.deepseek.com/v1');
+    expect(DEFAULT_AI_CONFIG.assistant.model).toBe('deepseek-chat');
+    expect(isAssistantConfigured(DEFAULT_AI_CONFIG)).toBe(false);
+  });
+
+  it('ASSISTANT_PROVIDERS：首个是国产 DeepSeek，含国产/海外/自定义三组', () => {
+    expect(ASSISTANT_PROVIDERS[0].id).toBe('deepseek');
+    expect(ASSISTANT_PROVIDERS[0].group).toBe('cn');
+    const groups = ASSISTANT_PROVIDERS.map((p) => p.group);
+    expect(groups).toContain('cn');
+    expect(groups).toContain('intl');
+    expect(groups[groups.length - 1]).toBe('custom');
+    for (const p of ASSISTANT_PROVIDERS) {
+      expect(p.name.length).toBeGreaterThan(0);
+      expect(p.note.length).toBeGreaterThan(0);
+      if (p.id === CUSTOM_PROVIDER_ID) continue;
+      expect(isValidBaseUrl(p.baseUrl)).toBe(true);
+      expect(p.models).toContain(p.defaultModel);
+    }
+  });
+
+  it('findAssistantProvider / assistantProviderLabel', () => {
+    expect(findAssistantProvider('deepseek')?.name).toBe('DeepSeek 深度求索');
+    expect(findAssistantProvider('nope')).toBeUndefined();
+    expect(assistantProviderLabel({ provider: 'deepseek' })).toBe('DeepSeek 深度求索');
+    expect(assistantProviderLabel({ provider: CUSTOM_PROVIDER_ID, baseUrl: 'https://my-proxy.example.com/v1' })).toBe(
+      '自定义 · my-proxy.example.com',
+    );
+    expect(assistantProviderLabel({})).toBe('自定义端点');
+  });
+
+  it('assistantEndpoint 补全 /chat/completions 且不重复', () => {
+    expect(assistantEndpoint('https://api.deepseek.com/v1')).toBe('https://api.deepseek.com/v1/chat/completions');
+    expect(assistantEndpoint('https://api.deepseek.com/v1/')).toBe('https://api.deepseek.com/v1/chat/completions');
+    expect(assistantEndpoint('https://api.deepseek.com/v1/chat/completions')).toBe(
+      'https://api.deepseek.com/v1/chat/completions',
+    );
+  });
+
+  it('isAssistantConfigured：开关 + 地址 + Key + 模型', () => {
+    const base = {
+      assistant: { ...DEFAULT_AI_CONFIG.assistant, apiKey: 'sk-test' },
+    };
+    expect(isAssistantConfigured(base)).toBe(true);
+    expect(isAssistantConfigured({ assistant: { ...base.assistant, enabled: false } })).toBe(false);
+    expect(isAssistantConfigured({ assistant: { ...base.assistant, apiKey: '' } })).toBe(false);
+    expect(isAssistantConfigured({ assistant: { ...base.assistant, model: '' } })).toBe(false);
+    expect(isAssistantConfigured({ assistant: { ...base.assistant, baseUrl: 'not-a-url' } })).toBe(false);
+  });
+
+  it('buildAssistantMessages：两条消息且带上页面地址/标题/链接/正文', () => {
+    const msgs = buildAssistantMessages({
+      pageUrl: 'https://www.npr.org/2026/12/18/nx-s1-1/show',
+      pageTitle: 'What If AI Goes Right',
+      links: ['https://www.npr.org/transcripts/nx-s1-1'],
+      pageText: 'Episode description only.',
+    });
+    expect(msgs).toHaveLength(2);
+    expect(msgs[0].role).toBe('system');
+    expect(msgs[0].content).toContain('STRICT JSON');
+    expect(msgs[0].content).toContain('transcriptUrl');
+    const user = msgs[1].content;
+    expect(user).toContain('Page URL: https://www.npr.org/2026/12/18/nx-s1-1/show');
+    expect(user).toContain('Page title: What If AI Goes Right');
+    expect(user).toContain('- https://www.npr.org/transcripts/nx-s1-1');
+    expect(user).toContain('Page text:\nEpisode description only.');
+  });
+
+  it('buildAssistantMessages：正文最多 18000 字符', () => {
+    const msgs = buildAssistantMessages({ pageText: 'word '.repeat(8000) });
+    expect(msgs[1].content.length).toBeLessThan(19000);
+  });
+
+  it('parseAssistantExtraction：纯 JSON / 围栏 / 大小写字段', () => {
+    expect(
+      parseAssistantExtraction(
+        '{"transcript":"HOST: Hello.\\nGUEST: Hi.","transcriptUrl":"https://x.test/transcripts/1"}',
+      ),
+    ).toEqual({ transcript: 'HOST: Hello.\nGUEST: Hi.', transcriptUrl: 'https://x.test/transcripts/1' });
+    expect(parseAssistantExtraction('```json\n{"Transcript":"Long text here","URL":"/transcripts/2"}\n```')).toEqual({
+      transcript: 'Long text here',
+      transcriptUrl: '/transcripts/2',
+    });
+    expect(parseAssistantExtraction('好的，结果如下：\n{"transcript":"abc","transcript_url":""}\n祝好')).toEqual({
+      transcript: 'abc',
+      transcriptUrl: '',
+    });
+  });
+
+  it('parseAssistantExtraction：transcript 为字符串数组时按段拼接', () => {
+    const r = parseAssistantExtraction(JSON.stringify({ transcript: ['para one', 'para two'] }));
+    expect(r.transcript).toBe('para one\n\npara two');
+  });
+
+  it('parseAssistantExtraction：非 JSON 长文本当文字稿，拒绝/短回复视为空', () => {
+    const long = Array.from({ length: 40 }, (_, i) => `word${i}`).join(' ');
+    expect(parseAssistantExtraction(long)).toEqual({ transcript: long, transcriptUrl: '' });
+    expect(parseAssistantExtraction('Sorry, I cannot extract the transcript.')).toEqual({
+      transcript: '',
+      transcriptUrl: '',
+    });
+    expect(parseAssistantExtraction('')).toEqual({ transcript: '', transcriptUrl: '' });
+  });
+
+  it('resolveAssistantUrl：绝对地址保留，/ 开头的相对地址按页面补全，其余丢弃', () => {
+    expect(resolveAssistantUrl('https://x.test/transcripts/1')).toBe('https://x.test/transcripts/1');
+    expect(resolveAssistantUrl('/transcripts/nx-s1-1', 'https://www.npr.org/2026/12/18/nx-s1-1/show')).toBe(
+      'https://www.npr.org/transcripts/nx-s1-1',
+    );
+    expect(resolveAssistantUrl('transcripts/1.txt', 'https://x.test/page')).toBe('');
+    expect(resolveAssistantUrl('', 'https://x.test/page')).toBe('');
   });
 });

@@ -12,12 +12,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Segmented } from '@/components/ui';
 import {
+  ASSISTANT_PROVIDERS,
   CLOUD_PROVIDERS,
   CLOUD_PROVIDER_GROUPS,
   CUSTOM_PROVIDER_ID,
+  assistantProviderLabel,
   cloudProviderLabel,
   describeAiStage,
+  findAssistantProvider,
   findCloudProvider,
+  isAssistantConfigured,
   isCloudConfigured,
   LOCAL_WHISPER_MODELS,
   LOCAL_WHISPER_MODEL_IDS,
@@ -34,6 +38,7 @@ import {
   getLocalWhisperStatus,
   isDesktopAiAvailable,
   newAiRequestId,
+  testAssistantConnection,
   testCloudConnection,
   type AiLocalStatus,
   type AiProgressEvent,
@@ -64,9 +69,13 @@ export default function AiSettingsSection() {
   const [cfg, setCfg] = useState<AiConfig>(() => loadAiConfig());
   const [cloudOpen, setCloudOpen] = useState(false);
   const [localOpen, setLocalOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [keyDraft, setKeyDraft] = useState('');
   const [cloudTest, setCloudTest] = useState<CloudTestState>({ state: 'idle' });
+  const [assistantShowKey, setAssistantShowKey] = useState(false);
+  const [assistantKeyDraft, setAssistantKeyDraft] = useState('');
+  const [assistantTest, setAssistantTest] = useState<CloudTestState>({ state: 'idle' });
   const [status, setStatus] = useState<AiLocalStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(desktop);
   const [install, setInstall] = useState<InstallState | null>(null);
@@ -76,6 +85,7 @@ export default function AiSettingsSection() {
   const aliveRef = useRef(true);
   const installRef = useRef<InstallState | null>(null);
   const testSeqRef = useRef(0);
+  const assistantTestSeqRef = useRef(0);
 
   useEffect(() => {
     aliveRef.current = true;
@@ -129,6 +139,16 @@ export default function AiSettingsSection() {
   const installing = install !== null;
   const preset = findCloudProvider(cfg.cloud.provider);
   const providerLabel = cloudProviderLabel(cfg.cloud);
+  const assistantReady = isAssistantConfigured(cfg);
+  const assistantPreset = findAssistantProvider(cfg.assistant.provider);
+  const assistantLabel = assistantProviderLabel(cfg.assistant);
+  const assistantProvider = cfg.assistant.provider;
+
+  const assistantGroups: { id: string; label: string; hint: string }[] = [
+    { id: 'cn', label: '国产', hint: '国内直连可用（推荐）' },
+    { id: 'intl', label: '海外', hint: '国内一般需要代理' },
+    { id: 'custom', label: '自定义', hint: '任意 OpenAI 兼容端点' },
+  ];
 
   const startInstall = async () => {
     if (installing || !desktop) return;
@@ -229,6 +249,60 @@ export default function AiSettingsSection() {
         ? {
             state: 'ok',
             message: `连接成功${typeof res.latencyMs === 'number' ? `（${res.latencyMs} ms）` : ''}，Key 与模型可用`,
+          }
+        : { state: 'fail', message: res.error || '连接测试失败' },
+    );
+  };
+
+  const closeAssistantEditor = () => {
+    setAssistantOpen(false);
+    setAssistantShowKey(false);
+    setAssistantKeyDraft('');
+  };
+
+  const beginAssistantEdit = () => {
+    setError(null);
+    setInfo(null);
+    setAssistantTest({ state: 'idle' });
+    setAssistantKeyDraft('');
+    setAssistantShowKey(false);
+    setAssistantOpen(true);
+  };
+
+  const onAssistantProviderChange = (id: string) => {
+    const p = findAssistantProvider(id);
+    setAssistantTest({ state: 'idle' });
+    updateCfg((prev) => {
+      if (!p || p.id === CUSTOM_PROVIDER_ID) {
+        return { ...prev, assistant: { ...prev.assistant, provider: id || CUSTOM_PROVIDER_ID } };
+      }
+      return {
+        ...prev,
+        assistant: {
+          ...prev.assistant,
+          provider: p.id,
+          baseUrl: p.baseUrl,
+          model: p.defaultModel,
+        },
+      };
+    });
+  };
+
+  const runTestAssistant = async () => {
+    if (assistantTest.state === 'testing' || !assistantReady) return;
+    const seq = ++assistantTestSeqRef.current;
+    setAssistantTest({ state: 'testing' });
+    const res = await testAssistantConnection({
+      baseUrl: cfg.assistant.baseUrl,
+      apiKey: cfg.assistant.apiKey,
+      model: cfg.assistant.model,
+    });
+    if (!aliveRef.current || seq !== assistantTestSeqRef.current) return;
+    setAssistantTest(
+      res.ok
+        ? {
+            state: 'ok',
+            message: `连接成功${typeof res.latencyMs === 'number' ? `（${res.latencyMs} ms）` : ''}，文本助手可用`,
           }
         : { state: 'fail', message: res.error || '连接测试失败' },
     );
@@ -678,6 +752,251 @@ export default function AiSettingsSection() {
                   </div>
                 </div>
               )}
+            </div>
+          )}
+        </div>
+
+        {/* 文本助手卡片 */}
+        <div className="rounded-lg border border-line bg-surface2 px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-xs font-semibold text-ink">文本助手</span>
+              <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-medium text-muted">
+                {assistantLabel}
+              </span>
+              <span
+                className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                  assistantReady ? 'bg-emerald-400/15 text-emerald-400' : 'bg-surface text-muted'
+                }`}
+              >
+                {assistantReady ? '已配置' : '未配置 · 可选'}
+              </span>
+              <span className="min-w-0 truncate text-[11px] text-muted">
+                {assistantReady
+                  ? `${cfg.assistant.model} · ${cfg.assistant.baseUrl}${cfg.assistant.apiKey ? ` · ${maskApiKey(cfg.assistant.apiKey)}` : ''}`
+                  : 'DeepSeek 等聊天模型 · 在线获取字幕时帮 AI 读网页找文字稿'}
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {assistantReady && !assistantOpen && (
+                <button
+                  type="button"
+                  onClick={() => void runTestAssistant()}
+                  disabled={assistantTest.state === 'testing'}
+                  className="tf-btn px-2.5 py-1 text-[11px]"
+                >
+                  {assistantTest.state === 'testing' ? '测试中…' : '测试连接'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => (assistantOpen ? closeAssistantEditor() : beginAssistantEdit())}
+                className={`px-2.5 py-1 text-[11px] ${!assistantReady && !assistantOpen ? 'tf-btn tf-btn-primary' : 'tf-btn'}`}
+              >
+                {assistantOpen ? '收起' : assistantReady ? '编辑' : '配置'}
+              </button>
+            </div>
+          </div>
+
+          {assistantTest.state !== 'idle' && assistantTest.state !== 'testing' && (
+            <div
+              className={`mt-2 text-[11px] leading-relaxed ${
+                assistantTest.state === 'ok' ? 'text-emerald-400' : 'text-red-400'
+              }`}
+              role="status"
+            >
+              {assistantTest.state === 'ok' ? '✓ ' : '✕ '}
+              {assistantTest.message}
+            </div>
+          )}
+
+          {assistantOpen && (
+            <div className="mt-2.5 space-y-2 border-t border-line/70 pt-2.5">
+              <label className="flex items-start gap-2 pl-[72px] text-[11px] leading-relaxed text-muted">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={cfg.assistant.enabled}
+                  onChange={(e) => {
+                    setAssistantTest({ state: 'idle' });
+                    updateCfg((prev) => ({
+                      ...prev,
+                      assistant: { ...prev.assistant, enabled: e.target.checked },
+                    }));
+                  }}
+                />
+                <span>
+                  启用：在线获取字幕没找到文字稿时，自动让 AI 读网页找文字稿（关闭后只做本地解析与文本助手不参与）
+                </span>
+              </label>
+              <div className="flex items-center gap-2">
+                <label htmlFor="assistant-provider" className="w-16 shrink-0 text-[11px] text-muted">
+                  服务商
+                </label>
+                <select
+                  id="assistant-provider"
+                  aria-label="文本助手服务商"
+                  value={assistantProvider}
+                  onChange={(e) => onAssistantProviderChange(e.target.value)}
+                  className={inputCls}
+                >
+                  {assistantGroups.map((group) => {
+                    const items = ASSISTANT_PROVIDERS.filter((p) => p.group === group.id);
+                    if (items.length === 0) return null;
+                    return (
+                      <optgroup key={group.id} label={`${group.label} · ${group.hint}`}>
+                        {items.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                            {p.id === 'deepseek' ? '（国产 · 推荐）' : ''}
+                          </option>
+                        ))}
+                      </optgroup>
+                    );
+                  })}
+                </select>
+              </div>
+              <div className="rounded-md bg-surface/70 px-2 py-1.5 pl-[72px] text-[11px] leading-relaxed text-muted">
+                文本助手<b className="font-medium text-ink">不处理音频</b>，只读网页正文：在线获取字幕时，网页里没有直接抽到文字稿，
+                AI 会帮你找文字稿链接或把正文整理成文字稿，再按词数估算时间轴（导入后可逐句校准）。
+                DeepSeek 便宜、国内直连，适合做这件事。
+              </div>
+
+              <div className="flex items-center gap-2">
+                <label htmlFor="assistant-base-url" className="w-16 shrink-0 text-[11px] text-muted">
+                  Base URL
+                </label>
+                <input
+                  id="assistant-base-url"
+                  aria-label="文本助手 Base URL"
+                  type="url"
+                  spellCheck={false}
+                  autoComplete="off"
+                  value={cfg.assistant.baseUrl}
+                  placeholder="https://api.deepseek.com/v1"
+                  onChange={(e) => {
+                    setAssistantTest({ state: 'idle' });
+                    updateCfg((prev) => ({
+                      ...prev,
+                      assistant: { ...prev.assistant, baseUrl: e.target.value },
+                    }));
+                  }}
+                  className={`${inputCls} tf-mono`}
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <label htmlFor="assistant-model" className="w-16 shrink-0 text-[11px] text-muted">
+                  模型
+                </label>
+                <input
+                  id="assistant-model"
+                  aria-label="文本助手模型"
+                  list="ai-assistant-models"
+                  spellCheck={false}
+                  autoComplete="off"
+                  value={cfg.assistant.model}
+                  placeholder="deepseek-chat"
+                  onChange={(e) => {
+                    setAssistantTest({ state: 'idle' });
+                    updateCfg((prev) => ({
+                      ...prev,
+                      assistant: { ...prev.assistant, model: e.target.value },
+                    }));
+                  }}
+                  className={`${inputCls} tf-mono`}
+                />
+                <datalist id="ai-assistant-models">
+                  {(assistantPreset?.models ?? []).map((m) => (
+                    <option key={m} value={m} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <label htmlFor="assistant-key" className="w-16 shrink-0 text-[11px] text-muted">
+                  API Key
+                </label>
+                <input
+                  id="assistant-key"
+                  aria-label="文本助手 API Key"
+                  type={assistantShowKey ? 'text' : 'password'}
+                  spellCheck={false}
+                  autoComplete="off"
+                  value={assistantKeyDraft}
+                  placeholder={
+                    cfg.assistant.apiKey
+                      ? `当前 ${maskApiKey(cfg.assistant.apiKey)}（留空表示不修改）`
+                      : '粘贴 API Key，只保存在本机'
+                  }
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setAssistantKeyDraft(v);
+                    setAssistantTest({ state: 'idle' });
+                    updateCfg((prev) => ({
+                      ...prev,
+                      assistant: { ...prev.assistant, apiKey: v.trim() },
+                    }));
+                  }}
+                  className={`${inputCls} tf-mono`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setAssistantShowKey((v) => !v)}
+                  className="tf-btn shrink-0 px-2 py-1 text-[11px]"
+                  title={assistantShowKey ? '隐藏 Key' : '显示 Key'}
+                >
+                  {assistantShowKey ? '隐藏' : '显示'}
+                </button>
+                {cfg.assistant.apiKey && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAssistantKeyDraft('');
+                      setAssistantTest({ state: 'idle' });
+                      updateCfg((prev) => ({
+                        ...prev,
+                        assistant: { ...prev.assistant, apiKey: '' },
+                      }));
+                    }}
+                    className="tf-btn shrink-0 px-2 py-1 text-[11px]"
+                  >
+                    清除
+                  </button>
+                )}
+              </div>
+
+              <div className="pl-[72px] text-[11px] leading-relaxed text-muted">
+                {assistantPreset?.note ?? '任意 OpenAI 兼容的 POST /chat/completions 端点都可以填。'}
+                {assistantPreset?.keyHint ? ` ${assistantPreset.keyHint}` : ''}
+                {cfg.assistant.provider === CUSTOM_PROVIDER_ID
+                  ? ' 地址填到 /v1 为止，不要带 /chat/completions。'
+                  : ''}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => void runTestAssistant()}
+                  disabled={assistantTest.state === 'testing' || !assistantReady}
+                  className="tf-btn px-3 py-1.5 text-xs"
+                  title={
+                    assistantReady ? '检查地址、Key 与模型是否可用' : '先填好服务商地址、Key 与模型，并勾选启用'
+                  }
+                >
+                  {assistantTest.state === 'testing' ? '测试中…' : '测试连接'}
+                </button>
+                <span className="text-[11px] leading-relaxed text-muted">
+                  只在你点「在线获取字幕」且网页没直接抽出文字稿时调用，不发送音频。
+                </span>
+                <button
+                  type="button"
+                  onClick={closeAssistantEditor}
+                  className="tf-btn tf-btn-primary ml-auto px-3 py-1.5 text-xs"
+                >
+                  完成
+                </button>
+              </div>
             </div>
           )}
         </div>

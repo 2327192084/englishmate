@@ -797,6 +797,173 @@ async function testCloud(opts = {}) {
   };
 }
 
+/* ---------- 文本助手（聊天模型：辅助在线获取字幕） ---------- */
+
+function normalizeChatBase(baseUrl) {
+  const base = String(baseUrl || '').trim().replace(/\/+$/, '').replace(/\/chat\/completions$/i, '');
+  if (!/^https?:\/\//i.test(base)) throw new Error('文本助手 Base URL 需要以 http:// 或 https:// 开头');
+  return base;
+}
+
+async function readErrorDetail(res) {
+  let detail = '';
+  try {
+    const text = await res.text();
+    try {
+      const j = JSON.parse(text);
+      detail = (j && ((j.error && j.error.message) || j.message)) || text;
+    } catch {
+      detail = text;
+    }
+  } catch {
+    /* ignore */
+  }
+  return String(detail || '').slice(0, 300);
+}
+
+/**
+ * 发一次 Chat Completions 请求（OpenAI 兼容 POST {baseUrl}/chat/completions）。
+ * 成功返回 { ok:true, content, model, usage? }；HTTP 错误抛带 httpStatus / detail 的 Error。
+ */
+async function chat(opts = {}) {
+  const { baseUrl, apiKey, model, messages, maxTokens, temperature, timeoutMs, fetchImpl, signal } = opts;
+  const fetchFn = fetchImpl || globalThis.fetch;
+  if (typeof fetchFn !== 'function') throw new Error('当前环境没有可用的网络请求能力');
+  const base = normalizeChatBase(baseUrl);
+  if (!apiKey || !String(apiKey).trim()) throw new Error('请先填写文本助手的 API Key');
+  if (!model || !String(model).trim()) throw new Error('请先填写文本助手模型名');
+  if (!Array.isArray(messages) || messages.length === 0) throw new Error('缺少对话内容');
+  const ctrl = new AbortController();
+  let timedOut = false;
+  let onOuterAbort = null;
+  if (signal) {
+    onOuterAbort = () => ctrl.abort();
+    if (signal.aborted) ctrl.abort();
+    else signal.addEventListener('abort', onOuterAbort, { once: true });
+  }
+  const limitMs = Math.max(5000, Number(timeoutMs) || 90000);
+  const timer = setTimeout(() => {
+    timedOut = true;
+    ctrl.abort();
+  }, limitMs);
+  let res;
+  try {
+    res = await fetchFn(`${base}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${String(apiKey).trim()}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: String(model).trim(),
+        messages,
+        temperature: typeof temperature === 'number' ? temperature : 0,
+        max_tokens: Math.max(64, Number(maxTokens) || 2400),
+        stream: false,
+      }),
+      signal: ctrl.signal,
+    });
+  } catch (err) {
+    if (signal && signal.aborted) throw abortError();
+    if (timedOut) throw new Error(`AI 助手响应超时（${Math.round(limitMs / 1000)} 秒没有返回），请稍后重试或换一个模型`);
+    throw new Error(`网络请求失败：${err && err.message ? err.message : String(err)}`);
+  } finally {
+    clearTimeout(timer);
+    if (signal && onOuterAbort) signal.removeEventListener('abort', onOuterAbort);
+  }
+  if (!res.ok) {
+    const err = new Error(`HTTP ${res.status}`);
+    err.httpStatus = res.status;
+    err.detail = await readErrorDetail(res);
+    throw err;
+  }
+  let data;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error('AI 助手返回的不是合法 JSON（可能 Base URL 指到了网页而不是 API）');
+  }
+  const choice = data && Array.isArray(data.choices) ? data.choices[0] : null;
+  const msg = choice && choice.message ? choice.message : null;
+  let content = '';
+  if (msg) {
+    if (typeof msg.content === 'string') content = msg.content;
+    else if (Array.isArray(msg.content)) {
+      content = msg.content
+        .map((part) => (part && typeof part.text === 'string' ? part.text : ''))
+        .join('');
+    }
+  }
+  if (!String(content || '').trim()) throw new Error('AI 助手返回了空内容，请换一个模型或稍后重试');
+  return { ok: true, content: String(content), model: String(model).trim(), usage: data && data.usage ? data.usage : undefined };
+}
+
+/**
+ * 测试文本助手连接：先 GET {baseUrl}/models 校验 Key；若该服务不提供 /models（404/405），
+ * 退化为发一次 max_tokens=1 的最小对话请求。成功返回 { ok:true, latencyMs, mode }。
+ */
+async function testChat(opts = {}) {
+  const { baseUrl, apiKey, model, fetchImpl, timeoutMs } = opts;
+  const fetchFn = fetchImpl || globalThis.fetch;
+  if (typeof fetchFn !== 'function') throw new Error('当前环境没有可用的网络请求能力');
+  const base = normalizeChatBase(baseUrl);
+  if (!apiKey || !String(apiKey).trim()) throw new Error('请先填写文本助手的 API Key');
+  if (!model || !String(model).trim()) throw new Error('请先填写文本助手模型名');
+  const limitMs = Math.max(2000, Number(timeoutMs) || 20000);
+  const started = Date.now();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), limitMs);
+  const auth = { Authorization: `Bearer ${String(apiKey).trim()}` };
+  try {
+    let res;
+    try {
+      res = await fetchFn(`${base}/models`, { method: 'GET', headers: auth, signal: ctrl.signal });
+    } catch (err) {
+      if (ctrl.signal.aborted) throw new Error(`连接超时（${Math.round(limitMs / 1000)} 秒没有响应），请检查 Base URL 或网络`);
+      throw new Error(`网络请求失败：${err && err.message ? err.message : String(err)}`);
+    }
+    if (res.ok) {
+      await res.text().catch(() => '');
+      return { ok: true, latencyMs: Date.now() - started, mode: 'models', model: String(model).trim() };
+    }
+    if (res.status !== 404 && res.status !== 405) {
+      const err = new Error(`HTTP ${res.status}`);
+      err.httpStatus = res.status;
+      err.detail = await readErrorDetail(res);
+      throw err;
+    }
+    // 没有 /models：退化为最小对话
+    let res2;
+    try {
+      res2 = await fetchFn(`${base}/chat/completions`, {
+        method: 'POST',
+        headers: { ...auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: String(model).trim(),
+          messages: [{ role: 'user', content: 'ping' }],
+          max_tokens: 1,
+          temperature: 0,
+          stream: false,
+        }),
+        signal: ctrl.signal,
+      });
+    } catch (err) {
+      if (ctrl.signal.aborted) throw new Error(`连接超时（${Math.round(limitMs / 1000)} 秒没有响应），请检查 Base URL 或网络`);
+      throw new Error(`网络请求失败：${err && err.message ? err.message : String(err)}`);
+    }
+    if (!res2.ok) {
+      const err = new Error(`HTTP ${res2.status}`);
+      err.httpStatus = res2.status;
+      err.detail = await readErrorDetail(res2);
+      throw err;
+    }
+    await res2.text().catch(() => '');
+    return { ok: true, latencyMs: Date.now() - started, mode: 'chat', model: String(model).trim() };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 module.exports = {
   WHISPER_ENGINE_VERSION,
   WHISPER_ENGINE_URLS,
@@ -815,5 +982,7 @@ module.exports = {
   transcribeLocal,
   transcribeCloud,
   testCloud,
+  chat,
+  testChat,
   makeAbortError,
 };

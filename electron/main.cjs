@@ -696,6 +696,44 @@ ipcMain.handle('englishmate:ai-test-cloud', async (_e, payload) => {
   }
 });
 
+ipcMain.handle('englishmate:ai-test-chat', async (_e, payload) => {
+  try {
+    const out = await aiTools.testChat({
+      baseUrl: payload?.baseUrl,
+      apiKey: payload?.apiKey,
+      model: payload?.model,
+      fetchImpl: aiFetch,
+    });
+    return out;
+  } catch (err) {
+    if (err && typeof err.httpStatus === 'number') {
+      return { ok: false, status: err.httpStatus, detail: err.detail || '' };
+    }
+    return { ok: false, error: err?.message || '连接测试失败' };
+  }
+});
+
+ipcMain.handle('englishmate:ai-chat', async (_e, payload) => {
+  try {
+    const out = await aiTools.chat({
+      baseUrl: payload?.baseUrl,
+      apiKey: payload?.apiKey,
+      model: payload?.model,
+      messages: payload?.messages,
+      maxTokens: payload?.maxTokens,
+      temperature: payload?.temperature,
+      timeoutMs: payload?.timeoutMs,
+      fetchImpl: aiFetch,
+    });
+    return out;
+  } catch (err) {
+    if (err && typeof err.httpStatus === 'number') {
+      return { ok: false, status: err.httpStatus, detail: err.detail || '' };
+    }
+    return { ok: false, error: err?.message || 'AI 助手请求失败' };
+  }
+});
+
 ipcMain.handle('englishmate:ai-transcribe', async (_e, payload) => {
   const requestId = String(payload?.requestId || '');
   const route = payload?.route === 'local' ? 'local' : 'cloud';

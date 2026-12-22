@@ -13,9 +13,19 @@
 import type { MediaCue, MediaItem, RssEpisode } from '@/types';
 import { desktopMedia, patchMediaItem } from '@/data/media';
 import { getFeed } from '@/data/rss';
+import { askAssistant } from '@/data/aiSubtitle';
+import {
+  buildAssistantMessages,
+  isAssistantConfigured,
+  loadAiConfig,
+  parseAssistantExtraction,
+  resolveAssistantUrl,
+  type AiConfig,
+} from '@/lib/ai';
 import { parseSubtitles } from '@/lib/subtitles';
 import {
   countTranscriptWords,
+  decodeHtmlEntities,
   extractTranscript,
   findTranscriptLinks,
   looksLikeSubtitleText,
@@ -38,9 +48,11 @@ export interface OnlineSubtitleCandidate {
   cues: MediaCue[];
   /** 时间轴为估算值（文字稿没有逐句时间戳） */
   estimated: boolean;
-  source: TranscriptSource | 'subtitle-file';
+  source: TranscriptSource | 'subtitle-file' | 'assistant';
   /** 该候选是直接的字幕文件（SRT/VTT/ASS）而不是网页文字稿 */
   isSubtitleFile?: boolean;
+  /** 候选由配置的文本助手（DeepSeek 等聊天模型）分析网页后提取/找到 */
+  assistantUsed?: boolean;
 }
 
 export type OnlineSubtitleResult =
@@ -178,6 +190,85 @@ async function discoverFromPage(attempt: AttemptFail, duration?: number): Promis
   return null;
 }
 
+/** 把网页 HTML 粗略转成可见正文（给文本助手看，也用于 JSON 响应等非 HTML 顶用） */
+export function htmlToPageText(html: string): { title: string; text: string } {
+  const title = decodeHtmlEntities((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? ''))
+    .replace(/\s+/g, ' ')
+    .trim();
+  let body = html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
+    .replace(/<svg[\s\S]*?<\/svg>/gi, ' ');
+  body = body
+    .replace(/<(?:br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article)[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ');
+  const text = decodeHtmlEntities(body)
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n\s*\n+/g, '\n\n')
+    .trim();
+  return { title, text };
+}
+
+interface AssistantAttempt {
+  ok: boolean;
+  skipped?: boolean;
+  candidate?: OnlineSubtitleCandidate;
+  error?: string;
+}
+
+/**
+ * 用配置的文本助手（DeepSeek 等聊天模型）读网页正文，让它判断文字稿在哪：
+ * - 返回 transcriptUrl → 抓取该地址（字幕文件 / 文字稿页均可）；
+ * - 或直接返回 transcript 正文 → 按纯文字稿切句估时。
+ */
+async function assistantExtract(
+  pageHtml: string,
+  pageUrl: string,
+  title: string | undefined,
+  duration: number | undefined,
+  cfg: AiConfig,
+): Promise<AssistantAttempt> {
+  if (!isAssistantConfigured(cfg)) {
+    return {
+      ok: false,
+      skipped: true,
+      error: '还可以在「设置 → AI 字幕 → 文本助手」配置 DeepSeek 等聊天模型，让 AI 帮忙从网页里找文字稿。',
+    };
+  }
+  const { title: pageTitle, text: pageText } = htmlToPageText(pageHtml);
+  const links = findTranscriptLinks(pageHtml, pageUrl).slice(0, 8);
+  const messages = buildAssistantMessages({
+    pageUrl,
+    pageTitle: pageTitle || title,
+    links,
+    pageText,
+  });
+  const res = await askAssistant({
+    baseUrl: cfg.assistant.baseUrl,
+    apiKey: cfg.assistant.apiKey,
+    model: cfg.assistant.model,
+    messages,
+    maxTokens: 4000,
+  });
+  if (!res.ok || !res.content) {
+    return { ok: false, error: `AI 助手没能帮忙提取（${res.error || '没有返回内容'}）` };
+  }
+  const extraction = parseAssistantExtraction(res.content);
+  const transcriptUrl = resolveAssistantUrl(extraction.transcriptUrl, pageUrl);
+  if (transcriptUrl) {
+    const fetched = await attemptUrl(transcriptUrl, duration);
+    if (fetched.ok) return { ok: true, candidate: { ...fetched.candidate, assistantUsed: true } };
+  }
+  const text = extraction.transcript.trim();
+  if (countTranscriptWords(text) >= 30) {
+    const doc = plainTextToTranscript(text);
+    const candidate = candidateFromDoc(doc, pageUrl, duration);
+    return { ok: true, candidate: { ...candidate, source: 'assistant', assistantUsed: true } };
+  }
+  return { ok: false, error: 'AI 助手看过这个页面，没有找到完整的文字稿' };
+}
+
 async function episodeForItem(item: MediaItem): Promise<RssEpisode | undefined> {
   if (!item.feedId) return undefined;
   const feed = await getFeed(item.feedId);
@@ -198,7 +289,12 @@ function webUnsupported(pageUrl?: string): OnlineSubtitleResult {
   };
 }
 
-function failFrom(attempt: AttemptFail, pageUrl: string | undefined, missingMessage: string): OnlineSubtitleResult {
+function failFrom(
+  attempt: AttemptFail,
+  pageUrl: string | undefined,
+  missingMessage: string,
+  extra?: string,
+): OnlineSubtitleResult {
   if (attempt.fetchFailed) {
     return { ok: false, code: 'fetch-failed', error: attempt.error || '抓取网页失败', pageUrl };
   }
@@ -215,7 +311,7 @@ function failFrom(attempt: AttemptFail, pageUrl: string | undefined, missingMess
   return {
     ok: false,
     code: 'no-transcript',
-    error: `${missingMessage}。可以打开原网页复制文字稿粘贴进来，或上传字幕文件 / 粘贴文字稿。`,
+    error: `${missingMessage}。可以打开原网页复制文字稿粘贴进来，或上传字幕文件 / 粘贴文字稿。${extra ? `（${extra}）` : ''}`,
     pageUrl,
   };
 }
@@ -225,7 +321,11 @@ function failFrom(attempt: AttemptFail, pageUrl: string | undefined, missingMess
  * - `opts.url`：用户手动提供的地址（优先使用）；
  * - 返回的 `candidates` 至少 1 个成功候选，或 `{ ok:false, code, error, pageUrl }`。
  */
-export async function findOnlineSubtitle(item: MediaItem, opts: { url?: string } = {}): Promise<OnlineSubtitleResult> {
+export async function findOnlineSubtitle(
+  item: MediaItem,
+  opts: { url?: string; config?: AiConfig } = {},
+): Promise<OnlineSubtitleResult> {
+  const cfg = opts.config ?? loadAiConfig();
   const episode = await episodeForItem(item);
   const pageUrl = item.pageUrl || episode?.link || undefined;
   const declared = item.transcriptUrl || episode?.transcriptUrl || undefined;
@@ -247,12 +347,19 @@ export async function findOnlineSubtitle(item: MediaItem, opts: { url?: string }
     if (first.ok) return { ok: true, candidates: [first.candidate], pageUrl };
     const viaLinks = await discoverFromPage(first, duration);
     if (viaLinks) return { ok: true, candidates: [viaLinks], pageUrl };
-    return failFrom(first, pageUrl, '这个页面里没有找到文字稿正文');
+    let assistantNote: string | undefined;
+    if (first.html && first.finalUrl) {
+      const ai = await assistantExtract(first.html, first.finalUrl, item.title, duration, cfg);
+      if (ai.ok && ai.candidate) return { ok: true, candidates: [ai.candidate], pageUrl };
+      assistantNote = ai.error;
+    }
+    return failFrom(first, pageUrl, '这个页面里没有找到文字稿正文', assistantNote);
   }
 
   if (isWeb) return webUnsupported(pageUrl);
 
   let lastFailure: AttemptFail | null = null;
+  let assistantNote: string | undefined;
 
   // 1) 订阅声明的文字稿地址
   if (declared) {
@@ -260,19 +367,30 @@ export async function findOnlineSubtitle(item: MediaItem, opts: { url?: string }
     if (attempt.ok) return { ok: true, candidates: [attempt.candidate], pageUrl };
     const viaLinks = await discoverFromPage(attempt, duration);
     if (viaLinks) return { ok: true, candidates: [viaLinks], pageUrl };
+    if (attempt.html && attempt.finalUrl) {
+      const ai = await assistantExtract(attempt.html, attempt.finalUrl, item.title, duration, cfg);
+      if (ai.ok && ai.candidate) return { ok: true, candidates: [ai.candidate], pageUrl };
+      assistantNote = ai.error;
+    }
     lastFailure = attempt;
   }
 
-  // 2) 单集网页（自身文字稿 / 页面内文字稿链接）
+  // 2) 单集网页（自身文字稿 / 页面内文字稿链接 / 文本助手）
   if (pageUrl) {
     const attempt = await attemptUrl(pageUrl, duration);
     if (attempt.ok) return { ok: true, candidates: [attempt.candidate], pageUrl };
     const viaLinks = await discoverFromPage(attempt, duration);
     if (viaLinks) return { ok: true, candidates: [viaLinks], pageUrl };
-    return failFrom(attempt, pageUrl, '这个单集页面暂未找到文字稿（可能尚未发布）');
+    if (attempt.html && attempt.finalUrl) {
+      const ai = await assistantExtract(attempt.html, attempt.finalUrl, item.title, duration, cfg);
+      if (ai.ok && ai.candidate) return { ok: true, candidates: [ai.candidate], pageUrl };
+      // 优先展示网页侧的助手失败原因；没有再退回声明地址那次的
+      assistantNote = ai.error || assistantNote;
+    }
+    return failFrom(attempt, pageUrl, '这个单集页面暂未找到文字稿（可能尚未发布）', assistantNote);
   }
 
-  if (lastFailure) return failFrom(lastFailure, pageUrl, '没有找到文字稿正文');
+  if (lastFailure) return failFrom(lastFailure, pageUrl, '没有找到文字稿正文', assistantNote);
 
   return {
     ok: false,
@@ -346,7 +464,11 @@ export async function importOnlineSubtitle(item: MediaItem, candidate: OnlineSub
   } catch {
     host = '';
   }
-  const prefix = candidate.isSubtitleFile ? '在线字幕' : '在线文字稿';
+  const prefix = candidate.isSubtitleFile
+    ? '在线字幕'
+    : candidate.source === 'assistant' || candidate.assistantUsed
+      ? 'AI 助手提取'
+      : '在线文字稿';
   const subtitleName = host ? `${prefix} · ${host}` : prefix;
   const patch: Partial<MediaItem> = {
     cues: candidate.cues,

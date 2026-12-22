@@ -1469,7 +1469,7 @@ export default function MediaPage() {
       setCalib(null);
       await refreshList();
       setToast(
-        `已导入在线字幕：${updated.cues.length} 句（来源：${cand.title || '网页文字稿'}）${
+        `已导入在线字幕：${updated.cues.length} 句（来源：${cand.assistantUsed ? 'AI 助手提取 · ' : ''}${cand.title || '网页文字稿'}）${
           cand.estimated ? '；时间轴为估算，可在字幕列表点「✎ 校准」逐句微调' : ''
         }`,
       );
@@ -2919,6 +2919,10 @@ export default function MediaPage() {
             setOnlineDialog(null);
             setAiDialog(true);
           }}
+          onOpenSettings={() => {
+            setOnlineDialog(null);
+            navigate('/settings', { state: { section: 'ai' } });
+          }}
           onToast={(m) => setToast(m)}
         />
       )}
@@ -2932,7 +2936,7 @@ export default function MediaPage() {
           onToast={(m) => setToast(m)}
           onOpenSettings={() => {
             setAiDialog(false);
-            navigate('/settings');
+            navigate('/settings', { state: { section: 'ai' } });
           }}
         />
       )}

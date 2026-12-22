@@ -34,10 +34,29 @@ export interface AiLocalConfig {
   model: LocalWhisperModel;
 }
 
+/**
+ * 文本助手（聊天模型）：不能听音频，但可以读取抓到的网页文字，
+ * 帮用户从网页里找文字稿 / 整理粘贴的文字稿（「在线获取字幕」的兜底）。
+ * 与云端转写分开配置、分开保存 Key（同一家服务商也可复用，但各自填更清楚）。
+ */
+export interface AiAssistantConfig {
+  /** 是否允许在线查找字幕时自动请文本助手帮忙 */
+  enabled: boolean;
+  /** 服务商预设 id（自定义时为 'custom'） */
+  provider: string;
+  /** OpenAI 兼容 Chat Completions 接口根地址，如 https://api.deepseek.com/v1 */
+  baseUrl: string;
+  /** API Key（只保存在本机 localStorage，不进备份） */
+  apiKey: string;
+  /** 聊天模型名，如 deepseek-chat / qwen-plus / glm-4-flash */
+  model: string;
+}
+
 export interface AiConfig {
   route: AiRoutePreference;
   cloud: AiCloudConfig;
   local: AiLocalConfig;
+  assistant: AiAssistantConfig;
 }
 
 export const AI_CONFIG_KEY = 'englishmate.ai.config';
@@ -52,6 +71,13 @@ export const DEFAULT_AI_CONFIG: AiConfig = {
     language: 'en',
   },
   local: { model: 'base.en' },
+  assistant: {
+    enabled: true,
+    provider: 'deepseek',
+    baseUrl: 'https://api.deepseek.com/v1',
+    apiKey: '',
+    model: 'deepseek-chat',
+  },
 };
 
 /** 本机 Whisper 模型清单（大小取自 HuggingFace ggerganov/whisper.cpp 的 ggml-*.en.bin） */
@@ -227,6 +253,251 @@ export const CLOUD_PROVIDERS: CloudProviderPreset[] = [
   },
 ];
 
+/**
+ * 文本助手（聊天模型）服务商预设：用于「在线获取字幕」时帮用户分析网页、提取文字稿。
+ * 这些都是 OpenAI 兼容的 `POST {baseUrl}/chat/completions` 端点，按国内可用性排序。
+ * 聊天模型不能听音频，所以不会出现在上面的 ASR 列表里；两套配置互不影响。
+ */
+export const ASSISTANT_PROVIDERS: CloudProviderPreset[] = [
+  {
+    id: 'deepseek',
+    name: 'DeepSeek 深度求索',
+    group: 'cn',
+    note: '国产、便宜、中文理解好，推荐用于从网页里提取文字稿。',
+    baseUrl: 'https://api.deepseek.com/v1',
+    defaultModel: 'deepseek-chat',
+    models: ['deepseek-chat', 'deepseek-reasoner'],
+    keyHint: '在 platform.deepseek.com 的「API keys」页面创建。',
+  },
+  {
+    id: 'siliconflow',
+    name: '硅基流动 SiliconFlow',
+    group: 'cn',
+    note: '国产聚合，和云端转写同一家 Key；有较多免费/低价聊天模型。',
+    baseUrl: 'https://api.siliconflow.cn/v1',
+    defaultModel: 'Qwen/Qwen2.5-7B-Instruct',
+    models: ['Qwen/Qwen2.5-7B-Instruct', 'Qwen/Qwen2.5-72B-Instruct', 'deepseek-ai/DeepSeek-V3'],
+    keyHint: '与云端转写的硅基流动 Key 相同。',
+  },
+  {
+    id: 'qwen',
+    name: '通义千问 DashScope',
+    group: 'cn',
+    note: '阿里云百炼，国产直连，模型稳定。',
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    defaultModel: 'qwen-plus',
+    models: ['qwen-plus', 'qwen-turbo', 'qwen-max'],
+    keyHint: '在百炼控制台的 API-KEY 页面创建。',
+  },
+  {
+    id: 'kimi',
+    name: 'Kimi 月之暗面',
+    group: 'cn',
+    note: '长上下文，适合处理很长的网页文字。',
+    baseUrl: 'https://api.moonshot.cn/v1',
+    defaultModel: 'moonshot-v1-8k',
+    models: ['moonshot-v1-8k', 'moonshot-v1-32k', 'moonshot-v1-128k'],
+    keyHint: '在 platform.moonshot.cn 的 API Key 页面创建。',
+  },
+  {
+    id: 'zhipu',
+    name: '智谱 GLM',
+    group: 'cn',
+    note: '国产直连，GLM-4-Flash 价格很低。',
+    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    defaultModel: 'glm-4-flash',
+    models: ['glm-4-flash', 'glm-4-air', 'glm-4-plus'],
+    keyHint: '在 open.bigmodel.cn 的「API 密钥」页面创建。',
+  },
+  {
+    id: 'openai',
+    name: 'OpenAI',
+    group: 'intl',
+    note: 'GPT-4o mini 等聊天模型；国内直连通常需要代理。',
+    baseUrl: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4o-mini',
+    models: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini'],
+  },
+  {
+    id: 'groq',
+    name: 'Groq',
+    group: 'intl',
+    note: '速度快、有免费额度。',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    defaultModel: 'llama-3.3-70b-versatile',
+    models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
+  },
+  {
+    id: 'openrouter',
+    name: 'OpenRouter',
+    group: 'intl',
+    note: '一个 Key 调多家聊天模型。',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    defaultModel: 'openai/gpt-4o-mini',
+    models: ['openai/gpt-4o-mini', 'deepseek/deepseek-chat', 'qwen/qwen-2.5-72b-instruct'],
+  },
+  {
+    id: CUSTOM_PROVIDER_ID,
+    name: '自定义 / 中转站',
+    group: 'custom',
+    note: '任何 OpenAI 兼容的 POST /chat/completions 端点都能填。',
+    baseUrl: '',
+    defaultModel: '',
+    models: [],
+    keyHint: '地址填到 /v1 为止即可，不要带 /chat/completions。',
+  },
+];
+
+export function findAssistantProvider(id: string | undefined | null): CloudProviderPreset | undefined {
+  return ASSISTANT_PROVIDERS.find((p) => p.id === id);
+}
+
+/** 文本助手服务商显示名（自定义 / 未匹配时截取域名） */
+export function assistantProviderLabel(assistant: { provider?: string; baseUrl?: string }): string {
+  const preset = findAssistantProvider(assistant.provider);
+  if (preset && preset.id !== CUSTOM_PROVIDER_ID) return preset.name;
+  let host = '';
+  try {
+    host = new URL(assistant.baseUrl ?? '').hostname.replace(/^www\./i, '');
+  } catch {
+    host = '';
+  }
+  if (host) return `自定义 · ${host}`;
+  return '自定义端点';
+}
+
+export function assistantEndpoint(baseUrl: string): string {
+  const base = normalizeBaseUrl(baseUrl).replace(/\/chat\/completions$/i, '');
+  return `${base}/chat/completions`;
+}
+
+/** 文本助手是否可用（开了开关 + 地址 / Key / 模型都填了） */
+export function isAssistantConfigured(cfg: Pick<AiConfig, 'assistant'>): boolean {
+  const a = cfg.assistant;
+  if (!a || !a.enabled) return false;
+  return Boolean(a.baseUrl && a.apiKey && a.model && isValidBaseUrl(a.baseUrl));
+}
+
+export interface AssistantMessage {
+  role: 'system' | 'user';
+  content: string;
+}
+
+/**
+ * 构造「让助手从网页文字里找文字稿」的提示词。
+ * 输出要求严格 JSON：{"transcript": "...", "transcriptUrl": "..."}，
+ * transcript 为空时表示没找到；transcriptUrl 是页面里可能藏着文字稿的链接。
+ */
+export function buildAssistantMessages(input: {
+  pageUrl?: string;
+  pageTitle?: string;
+  links?: string[];
+  pageText: string;
+}): AssistantMessage[] {
+  const MAX = 18000;
+  const text = (input.pageText || '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, MAX);
+  const links = (input.links || []).filter(Boolean).slice(0, 20);
+  const sys = [
+    'You are a transcript extractor for a language-learning app.',
+    'The user gives you the readable text of a web page (a podcast / video episode page or a transcript page) and maybe candidate links.',
+    'Your job: return the verbatim transcript (the spoken words of the episode) if it exists on the page or at a link.',
+    'Rules:',
+    '1. Never summarize, translate or rewrite. Copy the transcript text verbatim, keeping speaker labels like "HOST:" and paragraph breaks.',
+    '2. If the page only contains an episode description / show notes / ads, and there is no full transcript, set transcript to "".',
+    '3. If a candidate link clearly points to a transcript page (path/text contains transcript, 文字稿, 字幕), put that absolute URL into transcriptUrl.',
+    '4. Respond with STRICT JSON only, no markdown fences: {"transcript": "...", "transcriptUrl": "..."}',
+    '5. Use "" for missing fields.',
+  ].join('\n');
+  const parts: string[] = [];
+  if (input.pageUrl) parts.push(`Page URL: ${input.pageUrl}`);
+  if (input.pageTitle) parts.push(`Page title: ${input.pageTitle}`);
+  if (links.length) parts.push(`Candidate links:\n${links.map((u) => `- ${u}`).join('\n')}`);
+  parts.push(`Page text:\n${text || '(empty)'}`);
+  return [
+    { role: 'system', content: sys },
+    { role: 'user', content: parts.join('\n\n') },
+  ];
+}
+
+export interface AssistantExtraction {
+  transcript: string;
+  transcriptUrl: string;
+}
+
+/** 解析助手返回的 JSON（容忍 markdown 代码块、前后废话、字段名大小写差异） */
+export function parseAssistantExtraction(raw: string): AssistantExtraction {
+  let s = String(raw || '').trim();
+  if (!s) return { transcript: '', transcriptUrl: '' };
+  // 去掉 ```json ... ``` 围栏
+  const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence && fence[1]) s = fence[1].trim();
+  let obj: Record<string, unknown> | null = null;
+  const tryParse = (candidate: string) => {
+    try {
+      const v = JSON.parse(candidate);
+      return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  };
+  obj = tryParse(s);
+  if (!obj) {
+    const start = s.indexOf('{');
+    const end = s.lastIndexOf('}');
+    if (start >= 0 && end > start) obj = tryParse(s.slice(start, end + 1));
+  }
+  if (!obj) {
+    // 没按 JSON 返回：把整段文本当文字稿，但太像解释/拒绝的短回复视为空
+    const looksLikeRefusal = /^(sorry|i (cannot|can't|am unable)|抱歉|我无法|无法提取|没有找到|未找到|该页面没有)/i.test(s);
+    const words = s.split(/\s+/).filter(Boolean).length;
+    if (!looksLikeRefusal && words >= 30) return { transcript: s, transcriptUrl: '' };
+    return { transcript: '', transcriptUrl: '' };
+  }
+  const pick = (keys: string[]): string => {
+    for (const k of Object.keys(obj!)) {
+      if (keys.some((want) => want.toLowerCase() === k.toLowerCase())) {
+        const v = obj![k];
+        if (typeof v === 'string') return v;
+      }
+    }
+    return '';
+  };
+  let transcript = pick(['transcript', 'text', 'content', 'body']);
+  // 个别模型会把 transcript 写成字符串数组（按段）
+  const rawT = obj.transcript;
+  if (Array.isArray(rawT)) {
+    transcript = rawT.filter((x) => typeof x === 'string').join('\n\n');
+  }
+  transcript = transcript.replace(/^```[\s\S]*?\n/, '').replace(/```$/, '').trim();
+  // 文字稿被模型包成 JSON 字符串时再解一层
+  if (/^"\s*[\s\S]*"$/.test(transcript)) {
+    try {
+      const inner = JSON.parse(transcript);
+      if (typeof inner === 'string') transcript = inner.trim();
+    } catch {
+      /* ignore */
+    }
+  }
+  const turl = pick(['transcriptUrl', 'transcript_url', 'url', 'link']).trim();
+  // 可能是相对地址（/transcripts/xxx），由调用方用 resolveAssistantUrl 补全
+  return { transcript, transcriptUrl: turl };
+}
+
+/** 把模型可能返回的相对 transcriptUrl 补全成绝对地址 */
+export function resolveAssistantUrl(url: string, basePageUrl?: string): string {
+  const u = String(url || '').trim();
+  if (!u) return '';
+  if (/^https?:\/\//i.test(u)) return u;
+  if (basePageUrl && u.startsWith('/')) {
+    try {
+      return new URL(u, basePageUrl).toString();
+    } catch {
+      return '';
+    }
+  }
+  return '';
+}
+
 export function findCloudProvider(id: string | undefined | null): CloudProviderPreset | undefined {
   if (!id) return undefined;
   return CLOUD_PROVIDERS.find((p) => p.id === id);
@@ -362,6 +633,7 @@ function coerceConfig(raw: unknown): AiConfig {
     route: DEFAULT_AI_CONFIG.route,
     cloud: { ...DEFAULT_AI_CONFIG.cloud },
     local: { ...DEFAULT_AI_CONFIG.local },
+    assistant: { ...DEFAULT_AI_CONFIG.assistant },
   };
   if (!raw || typeof raw !== 'object') return out;
   const obj = raw as Record<string, unknown>;
@@ -388,6 +660,16 @@ function coerceConfig(raw: unknown): AiConfig {
     if (isLocalModel(l.model)) out.local.model = l.model;
   }
   if (!isLocalModel(out.local.model)) out.local.model = DEFAULT_AI_CONFIG.local.model;
+  const assistant = obj.assistant;
+  if (assistant && typeof assistant === 'object') {
+    const a = assistant as Record<string, unknown>;
+    if (typeof a.enabled === 'boolean') out.assistant.enabled = a.enabled;
+    if (typeof a.provider === 'string' && a.provider.trim()) out.assistant.provider = a.provider.trim();
+    if (typeof a.baseUrl === 'string' && a.baseUrl.trim()) out.assistant.baseUrl = normalizeBaseUrl(a.baseUrl);
+    if (typeof a.apiKey === 'string') out.assistant.apiKey = a.apiKey.trim();
+    if (typeof a.model === 'string' && a.model.trim()) out.assistant.model = a.model.trim();
+  }
+  if (!findAssistantProvider(out.assistant.provider)) out.assistant.provider = CUSTOM_PROVIDER_ID;
   return out;
 }
 
@@ -414,16 +696,17 @@ export function saveAiConfig(cfg: AiConfig): void {
   }
 }
 
-/** 根据 HTTP 状态码给出可操作的中文错误说明 */
-export function describeHttpError(status: number, detail?: string): string {
+/** 根据 HTTP 状态码给出可操作的中文错误说明（kind='chat' 时文案针对文本助手，不提示改用 Whisper） */
+export function describeHttpError(status: number, detail?: string, kind: 'asr' | 'chat' = 'asr'): string {
   const tail = detail ? `：${detail.slice(0, 180)}` : '';
+  const fallback = kind === 'chat' ? '请稍后再试，或在设置里更换文本助手模型' : '可改用本机 Whisper 转写';
   if (status === 400) return `请求被拒绝（400），可能是模型名或参数不被支持${tail}`;
   if (status === 401 || status === 403) return `API Key 无效或没有权限（${status}），请检查设置${tail}`;
   if (status === 404) return `接口地址或模型名不对（404），请检查 Base URL 是否包含 /v1${tail}`;
-  if (status === 413) return `音频文件超过服务商大小上限（413），可改用本机 Whisper 转写${tail}`;
-  if (status === 429) return `请求太频繁或额度不足（429），请稍后再试或改用本机 Whisper${tail}`;
-  if (status >= 500) return `云端服务暂时不可用（${status}），请稍后再试或改用本机 Whisper${tail}`;
-  return `云端请求失败（${status}）${tail}`;
+  if (status === 413) return `请求内容超过服务商大小上限（413），${kind === 'chat' ? '网页内容太长，请换一个页面或改用粘贴文字稿' : '可改用本机 Whisper 转写'}${tail}`;
+  if (status === 429) return `请求太频繁或额度不足（429），${fallback}${tail}`;
+  if (status >= 500) return `云端服务暂时不可用（${status}），${fallback}${tail}`;
+  return `${kind === 'chat' ? 'AI 助手请求' : '云端请求'}失败（${status}）${tail}`;
 }
 
 /* ---------- 转写结果解析 ---------- */

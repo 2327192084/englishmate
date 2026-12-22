@@ -1,5 +1,6 @@
 /** 设置页：学习目标、发音、音效、主题、数据管理 */
 import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, clearAllData, exportAllData, importAllData } from '@/db';
 import { useSettings } from '@/store/settings';
@@ -46,9 +47,15 @@ const CATEGORY_GROUPS: { group: string; items: { id: Category; label: string }[]
 
 export default function SettingsPage() {
   const { settings, update } = useSettings();
+  const location = useLocation();
   const fileRef = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
-  const [cat, setCat] = useState<Category>('goals');
+  const [cat, setCat] = useState<Category>(() => {
+    const st = location.state as { section?: string } | null;
+    if (st?.section === 'ai') return 'ai';
+    if (st?.section === 'data') return 'data';
+    return 'goals';
+  });
   /**
    * 语音质量是否降级（null = 还在探测）。
    * 探测要起一次主进程 PowerShell（几百毫秒），所以只在设置页做一次，
