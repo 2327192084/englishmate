@@ -477,6 +477,16 @@ function respondWithFile(filePath) {
   });
 }
 
+function resolveWindowIcon() {
+  // 应用图标：开发态在 electron/icon.ico，打包后在 resources/app/icon.ico
+  const candidates = [
+    path.join(__dirname, 'icon.ico'),
+    path.join(__dirname, '..', 'resources', 'app', 'icon.ico'),
+    path.join(__dirname, 'icon.png'),
+  ];
+  return candidates.find((p) => fs.existsSync(p));
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -485,6 +495,7 @@ function createWindow() {
     minHeight: 620,
     backgroundColor: '#0d1117',
     title: 'EnglishMate',
+    icon: resolveWindowIcon(),
     autoHideMenuBar: true,
     show: false,
     webPreferences: {

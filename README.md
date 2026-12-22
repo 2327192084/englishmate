@@ -70,7 +70,7 @@ npm run build:desktop   # 以相对 base 构建前端 dist（再把 dist 与 mai
 "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" packaging\englishmate.iss
 ```
 
-安装包输出到 `release/installer/EnglishMate-Setup-0.4.1.exe`。
+安装包输出到 `release/installer/EnglishMate-Setup-0.4.2.exe`。
 
 ## 技术栈
 

@@ -27,7 +27,7 @@
 ; ─────────────────────────────────────────────────────────────────────────────
 
 #define MyAppName "EnglishMate"
-#define MyAppVersion "0.4.1"
+#define MyAppVersion "0.4.2"
 
 [Setup]
 ; 每次改脚本后重编译，GUID 不变 → 升级安装复用同一登记项（控制面板里只有一个条目）
@@ -52,8 +52,9 @@ ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
 CloseApplicationsFilter=*.exe
 UninstallDisplayIcon={app}\EnglishMate.exe
-; 仓库里没有独立 .ico，从主程序 exe 用 PowerShell ExtractAssociatedIcon 提取
-; （直接指 exe 会因体积被 Inno 拒绝：「Resource update error: File is too large」）
+; 应用图标：packaging/englishmate.ico（CaretGlow 主题，16–256 多尺寸），
+; 由 packaging/englishmate-1024.png 生成；同一份图标也已写入 EnglishMate.exe 资源
+; 并随 resources/app/icon.ico 打包，用于快捷方式与运行时窗口图标。
 SetupIconFile=englishmate.ico
 WizardStyle=modern
 
@@ -65,8 +66,8 @@ Source: "..\release\EnglishMate\*"; DestDir: "{app}"; Flags: ignoreversion recur
 
 [Icons]
 ; 开始菜单 + 桌面，指向 exe 本体（沙箱正常的机器直接可用）
-Name: "{autoprograms}\EnglishMate"; Filename: "{app}\EnglishMate.exe"; Comment: "EnglishMate — 打字即学习"
-Name: "{autodesktop}\EnglishMate"; Filename: "{app}\EnglishMate.exe"; Comment: "EnglishMate — 打字即学习"; Tasks: desktopicon
+Name: "{autoprograms}\EnglishMate"; Filename: "{app}\EnglishMate.exe"; IconFilename: "{app}\resources\app\icon.ico"; Comment: "EnglishMate — 打字即学习"
+Name: "{autodesktop}\EnglishMate"; Filename: "{app}\EnglishMate.exe"; IconFilename: "{app}\resources\app\icon.ico"; Comment: "EnglishMate — 打字即学习"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加任务："; Flags: checkedonce
