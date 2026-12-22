@@ -12,32 +12,64 @@
  * 直接在内联 style / svg fill 里引用时，必须写成 rgb(var(--tf-accent))。
  */
 @layer base {
+  /* ── Studio Slate 设计令牌（深色为默认）────────────────────────────
+   * 语义分组：
+   *   bg / surface / surface-2        三级明度
+   *   border / border-strong          1px 描边与悬停描边
+   *   text / muted / faint            正文 / 次要 / 占位
+   *   accent                          文字与描边用主色
+   *   accent-solid / accent-hover     实底按钮用主色（对白字 ≥ AA）
+   *   accent-soft                     当前项 / 选中项的浅底
+   *   correct / error / warn          状态色
+   */
   :root {
-    --tf-bg: 13 17 23;
-    --tf-surface: 22 27 34;
-    --tf-surface-2: 28 33 41;
-    --tf-border: 45 51 59;
-    --tf-text: 230 237 243;
-    --tf-muted: 139 148 158;
-    --tf-accent: 88 166 255;
-    --tf-accent-soft: 31 111 235;
-    --tf-correct: 63 185 80;
-    --tf-error: 248 81 73;
-    --tf-pending: 72 79 88;
+    --tf-bg: 15 18 23;
+    --tf-surface: 21 25 31;
+    --tf-surface-2: 27 32 39;
+    --tf-border: 43 50 60;
+    --tf-border-strong: 63 73 87;
+    --tf-text: 231 235 241;
+    --tf-muted: 158 168 182;
+    --tf-faint: 118 128 142;
+    --tf-accent: 128 156 245;
+    --tf-accent-solid: 66 99 217;
+    --tf-accent-hover: 58 89 201;
+    --tf-accent-soft: 31 47 89;
+    --tf-correct: 74 196 132;
+    --tf-correct-soft: 22 48 38;
+    --tf-error: 248 113 113;
+    --tf-error-soft: 59 25 28;
+    --tf-warn: 240 180 90;
+    --tf-warn-soft: 56 44 24;
+    --tf-pending: 120 130 144;
+    --tf-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
+    --tf-shadow-lg: 0 18px 48px rgb(0 0 0 / 0.45);
+    --tf-nav-w: 216px;
+    --tf-control-h: 34px;
   }
 
   html.theme-light {
-    --tf-bg: 246 247 249;
+    --tf-bg: 247 248 250;
     --tf-surface: 255 255 255;
-    --tf-surface-2: 240 242 245;
-    --tf-border: 223 227 232;
-    --tf-text: 31 35 40;
-    --tf-muted: 101 109 118;
-    --tf-accent: 9 105 218;
-    --tf-accent-soft: 221 244 255;
-    --tf-correct: 26 127 55;
-    --tf-error: 207 34 46;
-    --tf-pending: 175 184 193;
+    --tf-surface-2: 243 245 248;
+    --tf-border: 227 231 236;
+    --tf-border-strong: 205 211 220;
+    --tf-text: 27 31 38;
+    --tf-muted: 91 100 114;
+    --tf-faint: 139 148 163;
+    --tf-accent: 47 95 208;
+    --tf-accent-solid: 47 95 208;
+    --tf-accent-hover: 38 80 180;
+    --tf-accent-soft: 234 240 253;
+    --tf-correct: 31 138 91;
+    --tf-correct-soft: 232 246 239;
+    --tf-error: 192 57 43;
+    --tf-error-soft: 253 236 235;
+    --tf-warn: 169 105 11;
+    --tf-warn-soft: 253 243 227;
+    --tf-pending: 107 114 128;
+    --tf-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+    --tf-shadow-lg: 0 18px 48px rgb(15 23 42 / 0.16);
   }
 
   html,
@@ -59,11 +91,40 @@
       'Hiragino Sans GB',
       'Microsoft YaHei',
       sans-serif;
+    font-size: 14px;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
   ::selection {
-    background: rgb(var(--tf-accent) / 0.25);
+    background: rgb(var(--tf-accent) / 0.28);
+  }
+
+  /* 全局键盘焦点环：所有可交互元素在键盘导航时都必须看得见 */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid rgb(var(--tf-accent));
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  /* 原生控件跟随主题（Windows 深色模式下的下拉与滚动条） */
+  input,
+  select,
+  textarea,
+  button {
+    color-scheme: inherit;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 
   /* 练习区需要一个等宽字体来保证字符对齐 */
@@ -76,33 +137,125 @@
 }
 
 @layer components {
+  /* ── 页面骨架 ─────────────────────────────────────────────── */
+  .tf-page {
+    width: 100%;
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 28px 24px 56px;
+    animation: tf-fade-in 0.2s ease-out both;
+  }
+  @media (max-width: 720px) {
+    .tf-page {
+      padding: 20px 16px 48px;
+    }
+  }
+  .tf-page-narrow {
+    max-width: 860px;
+  }
+  .tf-page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px 20px;
+    margin-bottom: 22px;
+  }
+  .tf-page-head-main {
+    min-width: 0;
+    flex: 1 1 320px;
+  }
+  .tf-page-title {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+    color: rgb(var(--tf-text));
+    text-wrap: balance;
+  }
+  .tf-page-sub {
+    margin: 5px 0 0;
+    max-width: 72ch;
+    font-size: 13px;
+    line-height: 1.55;
+    color: rgb(var(--tf-muted));
+    text-wrap: pretty;
+  }
+  .tf-page-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .tf-section-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 0 10px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: rgb(var(--tf-faint));
+  }
+
+  /* ── 卡片 ─────────────────────────────────────────────────── */
   .tf-card {
     background: rgb(var(--tf-surface));
     border: 1px solid rgb(var(--tf-border));
-    border-radius: 0.9rem;
+    border-radius: 12px;
+    box-shadow: var(--tf-shadow);
+  }
+  .tf-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid rgb(var(--tf-border));
+  }
+  .tf-card-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: rgb(var(--tf-text));
+  }
+  .tf-card-sub {
+    font-size: 12px;
+    color: rgb(var(--tf-muted));
   }
 
+  /* ── 按钮 ─────────────────────────────────────────────────── */
   .tf-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.4rem;
-    padding: 0.5rem 0.95rem;
-    border-radius: 0.6rem;
+    gap: 6px;
+    height: var(--tf-control-h);
+    padding: 0 13px;
+    border-radius: 8px;
     border: 1px solid rgb(var(--tf-border));
     background: rgb(var(--tf-surface-2));
     color: rgb(var(--tf-text));
-    font-size: 0.875rem;
+    font-size: 13px;
     font-weight: 500;
+    line-height: 1;
     cursor: pointer;
-    transition:
-      background 0.15s,
-      border-color 0.15s,
-      opacity 0.15s;
     white-space: nowrap;
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease,
+      color 0.15s ease,
+      opacity 0.15s ease;
   }
   .tf-btn:hover:not(:disabled) {
-    border-color: rgb(var(--tf-accent));
+    border-color: rgb(var(--tf-border-strong));
+    background: rgb(var(--tf-surface-2) / 0.7);
+  }
+  .tf-btn:active:not(:disabled) {
+    transform: translateY(0.5px);
   }
   .tf-btn:disabled {
     opacity: 0.45;
@@ -110,39 +263,179 @@
   }
 
   .tf-btn-primary {
-    background: rgb(var(--tf-accent));
-    border-color: rgb(var(--tf-accent));
+    background: rgb(var(--tf-accent-solid));
+    border-color: rgb(var(--tf-accent-solid));
     color: #fff;
+    font-weight: 600;
   }
   .tf-btn-primary:hover:not(:disabled) {
-    filter: brightness(1.1);
+    background: rgb(var(--tf-accent-hover));
+    border-color: rgb(var(--tf-accent-hover));
+    color: #fff;
   }
 
+  .tf-btn-ghost {
+    background: transparent;
+    border-color: transparent;
+    color: rgb(var(--tf-muted));
+  }
+  .tf-btn-ghost:hover:not(:disabled) {
+    background: rgb(var(--tf-surface-2));
+    border-color: transparent;
+    color: rgb(var(--tf-text));
+  }
+
+  .tf-btn-danger {
+    background: rgb(var(--tf-error-soft));
+    border-color: rgb(var(--tf-error) / 0.4);
+    color: rgb(var(--tf-error));
+  }
+  .tf-btn-danger:hover:not(:disabled) {
+    border-color: rgb(var(--tf-error) / 0.7);
+    background: rgb(var(--tf-error-soft));
+  }
+
+  .tf-btn-sm {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 7px;
+    font-size: 12px;
+  }
+
+  /* ── 输入 ─────────────────────────────────────────────────── */
   .tf-input {
     width: 100%;
-    padding: 0.55rem 0.75rem;
-    border-radius: 0.6rem;
+    height: var(--tf-control-h);
+    padding: 0 11px;
+    border-radius: 8px;
     border: 1px solid rgb(var(--tf-border));
     background: rgb(var(--tf-surface-2));
     color: rgb(var(--tf-text));
-    font-size: 0.9rem;
+    font-size: 13px;
     outline: none;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+  .tf-input::placeholder {
+    color: rgb(var(--tf-faint));
+  }
+  .tf-input:hover:not(:disabled) {
+    border-color: rgb(var(--tf-border-strong));
   }
   .tf-input:focus {
     border-color: rgb(var(--tf-accent));
+    box-shadow: 0 0 0 3px rgb(var(--tf-accent) / 0.22);
+  }
+  textarea.tf-input {
+    height: auto;
+    padding: 9px 11px;
+    line-height: 1.55;
   }
 
+  /* ── 标签 ─────────────────────────────────────────────────── */
   .tf-chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.15rem 0.55rem;
+    gap: 4px;
+    padding: 1px 8px;
     border-radius: 999px;
-    font-size: 0.72rem;
+    font-size: 11px;
     font-weight: 600;
+    line-height: 18px;
     background: rgb(var(--tf-surface-2));
     border: 1px solid rgb(var(--tf-border));
     color: rgb(var(--tf-muted));
+    white-space: nowrap;
+  }
+  .tf-chip-accent {
+    color: rgb(var(--tf-accent));
+    border-color: rgb(var(--tf-accent) / 0.4);
+    background: rgb(var(--tf-accent) / 0.12);
+  }
+  .tf-chip-correct {
+    color: rgb(var(--tf-correct));
+    border-color: rgb(var(--tf-correct) / 0.4);
+    background: rgb(var(--tf-correct) / 0.12);
+  }
+  .tf-chip-error {
+    color: rgb(var(--tf-error));
+    border-color: rgb(var(--tf-error) / 0.4);
+    background: rgb(var(--tf-error) / 0.12);
+  }
+  .tf-chip-warn {
+    color: rgb(var(--tf-warn));
+    border-color: rgb(var(--tf-warn) / 0.4);
+    background: rgb(var(--tf-warn) / 0.12);
+  }
+
+  /* ── 提示条 ───────────────────────────────────────────────── */
+  .tf-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid rgb(var(--tf-border));
+    background: rgb(var(--tf-surface-2));
+    font-size: 12px;
+    line-height: 1.55;
+    color: rgb(var(--tf-text));
+  }
+  .tf-notice-info {
+    border-color: rgb(var(--tf-accent) / 0.38);
+    background: rgb(var(--tf-accent) / 0.1);
+  }
+  .tf-notice-warn {
+    border-color: rgb(var(--tf-warn) / 0.45);
+    background: rgb(var(--tf-warn) / 0.1);
+    color: rgb(var(--tf-text));
+  }
+  .tf-notice-error {
+    border-color: rgb(var(--tf-error) / 0.45);
+    background: rgb(var(--tf-error) / 0.1);
+    color: rgb(var(--tf-error));
+  }
+  .tf-notice-ok {
+    border-color: rgb(var(--tf-correct) / 0.45);
+    background: rgb(var(--tf-correct) / 0.1);
+    color: rgb(var(--tf-correct));
+  }
+
+  /* ── 导航项（侧栏 / 底栏共用）────────────────────────────── */
+  .tf-nav-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    color: rgb(var(--tf-muted));
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
+  }
+  .tf-nav-item:hover {
+    background: rgb(var(--tf-surface-2));
+    color: rgb(var(--tf-text));
+  }
+  .tf-nav-item[aria-current='page'] {
+    background: rgb(var(--tf-accent-soft));
+    color: rgb(var(--tf-accent));
+    font-weight: 600;
+  }
+  .tf-nav-item[aria-current='page']::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 3px;
+    height: 16px;
+    transform: translateY(-50%);
+    border-radius: 0 3px 3px 0;
+    background: rgb(var(--tf-accent));
   }
 }
 

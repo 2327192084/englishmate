@@ -46,7 +46,7 @@ import { speak, stopSpeaking } from '@/lib/speech';
 import { playFinishSound, playKeySound } from '@/lib/sound';
 import { saveSession, recordAttempt } from '@/services/learning';
 import { useSettings } from '@/store/settings';
-import { EmptyState, Progress, Segmented, Skeleton } from '@/components/ui';
+import { EmptyState, Page, PageHeader, Progress, Segmented, Skeleton } from '@/components/ui';
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -364,77 +364,133 @@ function SetupView({
   );
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 py-8">
-      <h1 className="text-lg font-semibold text-ink">句子练习</h1>
-      <p className="mt-1 text-sm leading-relaxed text-muted">
-        单词认得出，未必用得对。把词放回句子里打一遍，练的是搭配和语序。
-      </p>
+    <Page narrow>
+      <PageHeader
+        title="句子练习"
+        subtitle="单词认得出，未必用得对。把词放回句子里打一遍，练的是搭配和语序。"
+      />
 
-      <div className="tf-card mt-6 px-4 py-4">
-        <div className="mb-2 text-[11px] font-medium text-muted">练法</div>
-        <Segmented<AnswerMode> value={answerMode} onChange={onAnswerMode} options={MODE_OPTIONS} />
-        <p className="mt-2 text-[11px] leading-relaxed text-muted">
-          {MODE_OPTIONS.find((o) => o.value === answerMode)?.hint}
-        </p>
-      </div>
-
-      <div className="tf-card mt-3 px-4 py-4">
-        <div className="mb-2 text-[11px] font-medium text-muted">来源</div>
-        <Segmented<Source> value={source} onChange={onSource} options={sourceOptions} />
-
-        {source === 'bank' && (
-          <div className="mt-3">
-            <div className="mb-1.5 text-[11px] font-medium text-muted">词库</div>
-            <select
-              value={bankId}
-              onChange={(e) => onBank(e.target.value)}
-              className="tf-input text-sm"
-              aria-label="选择词库"
-            >
-              {banks.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {source === 'article' && (
-          <div className="mt-3">
-            <div className="mb-1.5 text-[11px] font-medium text-muted">文章</div>
-            <select
-              value={articleId}
-              onChange={(e) => onArticle(e.target.value)}
-              className="tf-input text-sm"
-              aria-label="选择文章"
-            >
-              {batches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.titleZh || b.title}（{b.items.length} 句{b.level ? ` · ${b.level}` : ''}）
-                </option>
-              ))}
-            </select>
-            <p className="mt-2 text-[11px] leading-relaxed text-muted">
-              「合集」是同一位作者的多篇交替取句，词汇和句式会在篇与篇之间反复出现；
-              单篇则保留完整的上下文。
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start">
+        <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
+          <section className="tf-card p-4">
+            <h2 className="tf-section-title mb-2.5">练法</h2>
+            <Segmented<AnswerMode>
+              ariaLabel="句子练法"
+              value={answerMode}
+              onChange={onAnswerMode}
+              options={MODE_OPTIONS}
+            />
+            <p className="mt-2.5 text-xs leading-relaxed text-muted">
+              {MODE_OPTIONS.find((o) => o.value === answerMode)?.hint}
             </p>
-          </div>
-        )}
+          </section>
 
-        <div className="mt-4 flex items-center justify-between gap-3">
-          <span className="text-[11px] text-muted">
-            {source === 'article'
-              ? '整篇听完三轮'
-              : `一轮 ${ROUND_SIZE} 句，只取 100 字符以内的句子`}
-          </span>
-          <button type="button" onClick={onStart} className="tf-btn tf-btn-primary text-xs">
-            开始
-            <IconArrowRight width={14} height={14} />
-          </button>
+          <section className="tf-card p-4">
+            <h2 className="tf-section-title mb-2.5">取材来源</h2>
+            <Segmented<Source>
+              ariaLabel="句子取材来源"
+              value={source}
+              onChange={onSource}
+              options={sourceOptions}
+            />
+
+            {source === 'bank' && (
+              <div className="mt-4">
+                <label htmlFor="sentences-bank" className="mb-1.5 block text-xs font-medium text-muted">
+                  词库
+                </label>
+                <select
+                  id="sentences-bank"
+                  value={bankId}
+                  onChange={(e) => onBank(e.target.value)}
+                  className="tf-input text-sm"
+                  aria-label="选择词库"
+                >
+                  {banks.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {source === 'article' && (
+              <div className="mt-4">
+                <label htmlFor="sentences-article" className="mb-1.5 block text-xs font-medium text-muted">
+                  文章
+                </label>
+                <select
+                  id="sentences-article"
+                  value={articleId}
+                  onChange={(e) => onArticle(e.target.value)}
+                  className="tf-input text-sm"
+                  aria-label="选择文章"
+                >
+                  {batches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.titleZh || b.title}（{b.items.length} 句{b.level ? ` · ${b.level}` : ''}）
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-2 text-xs leading-relaxed text-muted">
+                  「合集」是同一位作者的多篇交替取句，词汇和句式会在篇与篇之间反复出现；
+                  单篇则保留完整的上下文。
+                </p>
+              </div>
+            )}
+          </section>
         </div>
+
+        <aside className="space-y-4 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1">
+          <section className="tf-card p-4">
+            <h2 className="tf-section-title mb-3">本轮设置</h2>
+            <dl className="space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-muted">练法</dt>
+                <dd className="font-medium text-ink">
+                  {MODE_OPTIONS.find((o) => o.value === answerMode)?.label}模式
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-muted">来源</dt>
+                <dd className="min-w-0 truncate text-right font-medium text-ink">
+                  {source === 'bank'
+                    ? `按词库 · ${banks.find((b) => b.id === bankId)?.name ?? '—'}`
+                    : source === 'article'
+                      ? `按文章 · ${
+                          batches.find((b) => b.id === articleId)?.titleZh ||
+                          batches.find((b) => b.id === articleId)?.title ||
+                          '—'
+                        }`
+                      : source === 'wrong'
+                        ? '错词本 · 优先取错得多的'
+                        : '收藏 · 优先取收藏过的'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-muted">题量</dt>
+                <dd className="text-right font-medium text-ink">
+                  {source === 'article' ? '整篇听完三轮' : `一轮 ${ROUND_SIZE} 句`}
+                </dd>
+              </div>
+            </dl>
+            {source !== 'article' && (
+              <p className="mt-2 text-[11px] text-muted">只取 100 字符以内的句子</p>
+            )}
+            <button
+              type="button"
+              onClick={onStart}
+              className="tf-btn tf-btn-primary mt-4 w-full"
+              style={{ height: 40, fontSize: 14 }}
+            >
+              开始
+              <IconArrowRight width={14} height={14} />
+            </button>
+          </section>
+        </aside>
       </div>
-    </div>
+    </Page>
   );
 }
 

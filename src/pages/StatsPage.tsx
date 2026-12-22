@@ -16,7 +16,7 @@ import {
 import { todayCounts } from '@/services/learning';
 import { downloadReportSvg, printReport } from '@/lib/report';
 import { ACHIEVEMENTS, ACHIEVEMENT_MAP } from '@/data/achievements';
-import { EmptyState, Segmented, Skeleton, StatBlock } from '@/components/ui';
+import { EmptyState, Notice, Page, PageHeader, Segmented, Skeleton, StatBlock } from '@/components/ui';
 import { IconFlame, IconChart, IconTrophy, IconDownload } from '@/components/Icons';
 
 type Range = '7' | '30' | '90';
@@ -70,10 +70,10 @@ export default function StatsPage() {
 
   if (!sessions || !words) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-8">
+      <Page narrow>
         <Skeleton className="mb-4 h-24" />
         <Skeleton className="h-40" />
-      </div>
+      </Page>
     );
   }
 
@@ -85,65 +85,67 @@ export default function StatsPage() {
   const hasData = sessions.length > 0 || words.length > 0;
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-8">
-      <header className="mb-5 flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">学习数据</h1>
-          <p className="mt-1 text-sm text-muted">所有数据都保存在这台设备上</p>
-        </div>
-        <div className="flex flex-col items-end gap-2">
-          <Segmented<Range>
-            value={range}
-            onChange={setRange}
-            size="sm"
-            options={[
-              { value: '7', label: '7天' },
-              { value: '30', label: '30天' },
-              { value: '90', label: '90天' },
-            ]}
-          />
-          {/* 导出报告：SVG 可分享，或打印成 PDF */}
-          {hasData && (
-            <div className="flex gap-1.5">
-              <button
-                type="button"
-                onClick={() => void handleExportSvg()}
-                className="tf-btn px-2 py-1 text-[11px]"
-                title="下载一张包含核心数据的报告卡片（SVG）"
-              >
-                <IconDownload width={12} height={12} />
-                导出报告
-              </button>
-              <button
-                type="button"
-                onClick={() => void handlePrintPdf()}
-                className="tf-btn px-2 py-1 text-[11px]"
-                title="打印对话框中可选「另存为 PDF」"
-              >
-                存为 PDF
-              </button>
-            </div>
-          )}
-        </div>
-      </header>
+    <Page narrow>
+      <PageHeader
+        title="学习数据"
+        subtitle="所有数据都保存在这台设备上"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented<Range>
+              ariaLabel="统计范围"
+              value={range}
+              onChange={setRange}
+              size="sm"
+              options={[
+                { value: '7', label: '7天' },
+                { value: '30', label: '30天' },
+                { value: '90', label: '90天' },
+              ]}
+            />
+            {hasData && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleExportSvg()}
+                  className="tf-btn tf-btn-sm"
+                  title="下载一张包含核心数据的报告卡片（SVG）"
+                >
+                  <IconDownload width={12} height={12} />
+                  导出报告
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handlePrintPdf()}
+                  className="tf-btn tf-btn-sm"
+                  title="打印对话框中可选「另存为 PDF」"
+                >
+                  存为 PDF
+                </button>
+              </>
+            )}
+          </div>
+        }
+      />
 
       {exportMsg && (
-        <div className="mb-3 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-accent">
+        <Notice tone="ok" className="mb-3">
           {exportMsg}
-        </div>
+        </Notice>
       )}
 
       {!hasData ? (
-        <EmptyState
-          icon={<IconChart width={32} height={32} />}
-          title="还没有学习数据"
-          hint="完成第一轮练习后，这里会显示你的 WPM 曲线、学习热力图和词库进度。"
-          action={
-            <Link to="/practice" className="tf-btn tf-btn-primary mt-2 text-xs">
-              开始第一轮
-            </Link>
-          }
-        />
+        <div className="tf-card">
+          <EmptyState
+            icon={<IconChart width={32} height={32} />}
+            title="还没有学习数据"
+            hint="完成第一轮练习后，这里会显示你的 WPM 曲线、学习热力图和词库进度。"
+            action={
+              <Link to="/practice" className="tf-btn tf-btn-primary mt-2">
+                开始第一轮
+              </Link>
+            }
+          />
+        </div>
       ) : (
         <>
           {/* 核心指标 */}
@@ -268,7 +270,7 @@ export default function StatsPage() {
           </section>
         </>
       )}
-    </div>
+    </Page>
   );
 }
 

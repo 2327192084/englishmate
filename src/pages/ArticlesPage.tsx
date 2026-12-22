@@ -34,7 +34,7 @@ import { diffSentence } from '@/lib/sentenceDiff';
 import { useSettings } from '@/store/settings';
 import { playKeySound, playFinishSound } from '@/lib/sound';
 import { saveSession } from '@/services/learning';
-import { Segmented, Progress } from '@/components/ui';
+import { Notice, Page, PageHeader, Segmented, Progress } from '@/components/ui';
 import { WordDetail } from '@/components/WordDetail';
 import {
   IconArrowLeft,
@@ -164,48 +164,35 @@ function ArticleList({ onPick }: { onPick: (a: Article) => void }) {
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8">
-      <header className="mb-5">
-        <h1 className="text-xl font-semibold text-ink">文章练习</h1>
-        <p className="mt-1 text-sm text-muted">
-          共 {all.length} 篇（{ARTICLES.length} 篇内置
-          {customs.length > 0 ? ` · ${customs.length} 篇自定义` : ''}）·
-          逐句跟打或听写，把词汇放进真实语境里记
-        </p>
-      </header>
-
-      {/* 导入入口 */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => fileRef.current?.click()} className="tf-btn text-xs">
-          <IconUpload width={14} height={14} />
-          导入文章
-        </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".txt,.md,.json,.tsv"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) void handleFile(f);
-            e.target.value = '';
-          }}
-        />
-        <span className="text-[11px] text-muted">
-          支持双语对照 .txt / .md、纯英文文本，或带 sentences 的 .json
-        </span>
-      </div>
+    <Page narrow>
+      <PageHeader
+        title="文章练习"
+        subtitle={`共 ${all.length} 篇（${ARTICLES.length} 篇内置${customs.length > 0 ? ` · ${customs.length} 篇自定义` : ''}）· 逐句跟打或听写，把词汇放进真实语境里记`}
+        actions={
+          <>
+            <button type="button" onClick={() => fileRef.current?.click()} className="tf-btn">
+              <IconUpload width={14} height={14} />
+              导入文章
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".txt,.md,.json,.tsv"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void handleFile(f);
+                e.target.value = '';
+              }}
+            />
+          </>
+        }
+      />
 
       {importMsg && (
-        <div
-          className={`mb-3 rounded-lg border px-3 py-2 text-xs ${
-            importMsg.tone === 'ok'
-              ? 'border-accent/40 bg-accent/10 text-accent'
-              : 'border-error/40 bg-error/10 text-error'
-          }`}
-        >
+        <Notice tone={importMsg.tone === 'ok' ? 'ok' : 'error'} className="mb-3">
           {importMsg.text}
-        </div>
+        </Notice>
       )}
 
       {pending && (
@@ -217,51 +204,54 @@ function ArticleList({ onPick }: { onPick: (a: Article) => void }) {
         />
       )}
 
-      {/* 难度筛选 */}
-      <div className="mb-3 flex flex-wrap items-center gap-1.5">
-        {LEVELS.map((lv) => {
-          const active = level === lv;
-          const n = lv === '全部' ? all.length : (counts.get(lv) ?? 0);
-          if (lv !== '全部' && n === 0) return null;
-          return (
-            <button
-              key={lv}
-              type="button"
-              onClick={() => {
-                setLevel(lv);
-                setLimit(20);
-              }}
-              className={`rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
-                active
-                  ? 'border-accent bg-accent/10 font-medium text-accent'
-                  : 'border-line text-muted hover:text-ink'
-              }`}
-            >
-              {lv} <span className="opacity-60">{n}</span>
-            </button>
-          );
-        })}
+      {/* 筛选工具条：难度 chips 靠左，搜索框靠右 */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="按难度筛选">
+          {LEVELS.map((lv) => {
+            const active = level === lv;
+            const n = lv === '全部' ? all.length : (counts.get(lv) ?? 0);
+            if (lv !== '全部' && n === 0) return null;
+            return (
+              <button
+                key={lv}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setLevel(lv);
+                  setLimit(20);
+                }}
+                className={`rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
+                  active
+                    ? 'border-accent bg-accent/10 font-medium text-accent'
+                    : 'border-line text-muted hover:text-ink'
+                }`}
+              >
+                {lv} <span className="opacity-60">{n}</span>
+              </button>
+            );
+          })}
+        </div>
+        <input
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setLimit(20);
+          }}
+          placeholder="搜索标题或作者…"
+          aria-label="搜索文章标题或作者"
+          className="tf-input w-full max-w-xs text-sm"
+        />
       </div>
 
-      <input
-        value={q}
-        onChange={(e) => {
-          setQ(e.target.value);
-          setLimit(20);
-        }}
-        placeholder="搜索标题或作者…"
-        className="tf-input mb-3 max-w-xs text-sm"
-      />
-
-      <div className="grid gap-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         {filtered.slice(0, limit).map((a) => (
           <div
             key={a.id}
-            className="tf-card group flex items-start justify-between gap-3 px-4 py-3 transition-colors hover:border-accent/60"
+            className="tf-card group flex items-start justify-between gap-3 px-4 py-3.5 transition-colors hover:border-accent/60"
           >
             <button type="button" onClick={() => onPick(a)} className="min-w-0 flex-1 text-left">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-medium text-ink">{a.title}</span>
+                <span className="text-sm font-semibold text-ink">{a.title}</span>
                 {a.titleZh && <span className="text-[11px] text-muted">· {a.titleZh}</span>}
                 {customIds.has(a.id) && (
                   <span className="rounded border border-accent/40 bg-accent/10 px-1.5 py-px text-[10px] text-accent">
@@ -269,12 +259,12 @@ function ArticleList({ onPick }: { onPick: (a: Article) => void }) {
                   </span>
                 )}
               </div>
-              <div className="mt-0.5 text-[11px] text-muted">
+              <div className="mt-1 text-[11px] text-muted">
                 {a.author} · {a.sentences.length} 句
               </div>
-              <div className="mt-1 text-[11px] text-muted/60">{a.source}</div>
+              <div className="mt-1 line-clamp-1 text-[11px] text-muted/60">{a.source}</div>
             </button>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 flex-col items-end gap-2">
               <span className="tf-chip">{a.level}</span>
               {customIds.has(a.id) ? (
                 <button
@@ -306,20 +296,20 @@ function ArticleList({ onPick }: { onPick: (a: Article) => void }) {
         <button
           type="button"
           onClick={() => setLimit((n) => n + 20)}
-          className="tf-btn mt-3 w-full text-xs"
+          className="tf-btn mt-3 w-full"
         >
           加载更多（还剩 {filtered.length - limit} 篇）
         </button>
       )}
 
-      <div className="mt-6 rounded-xl border border-line bg-surface px-4 py-3 text-[11px] leading-relaxed text-muted">
-        <strong className="text-ink">为什么练文章</strong>：孤立的单词记得快忘得也快。把词放回句子，
-        你能同时记住搭配、语序和语气——这也是「打字即学习」比单纯背词更有价值的地方。
+      <div className="mt-6 rounded-xl border border-line bg-surface px-4 py-3.5 text-xs leading-relaxed text-muted">
+        <div className="mb-1 font-semibold text-ink">为什么练文章</div>
+        孤立的单词记得快忘得也快。把词放回句子，你能同时记住搭配、语序和语气——这也是「打字即学习」比单纯背词更有价值的地方。
         <span className="mt-1 block text-muted/70">
-          发音使用系统语音（{settings.accent === 'en-US' ? '美音' : '英音'}），可在设置里切换。
+          支持导入双语对照 .txt / .md、纯英文文本或带 sentences 的 .json；发音使用系统语音（{settings.accent === 'en-US' ? '美音' : '英音'}），可在设置里切换。
         </span>
       </div>
-    </div>
+    </Page>
   );
 }
 

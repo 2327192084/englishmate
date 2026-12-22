@@ -7,7 +7,7 @@
  *   summary  本轮结算
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { UserWord } from '@/types';
 import { db, getMeta, setMeta } from '@/db';
@@ -27,7 +27,7 @@ import { recordAttempt, saveSession, todayCounts } from '@/services/learning';
 import { checkAchievements } from '@/services/achievements';
 import { ACHIEVEMENT_MAP } from '@/data/achievements';
 import { TypingArea } from '@/components/TypingArea';
-import { Chip, Progress, Skeleton } from '@/components/ui';
+import { Chip, Notice, Page, PageHeader, Progress, Skeleton } from '@/components/ui';
 import {
   IconArrowRight,
   IconRefresh,
@@ -321,26 +321,28 @@ export default function PracticePage() {
 
   // setup
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8">
-      <header className="mb-6">
-        <h1 className="text-xl font-semibold text-ink">开始练习</h1>
-        <p className="mt-1 text-sm text-muted">
-          今日已学 <span className="tf-mono font-semibold text-ink">{counts.todayNew}</span> 个新词
-          · 复习 <span className="tf-mono font-semibold text-ink">{counts.todayReviewed}</span> 个 ·
-          目标 {settings.dailyNewTarget} 新词
-        </p>
-      </header>
-
+    <Page>
+      <PageHeader
+        title="开始练习"
+        subtitle="挑一种练法、选一个词库，用打字把词记牢——打错的字符不会前进，必须改对才能继续，避免把错拼法练成肌肉记忆。"
+        actions={
+          <Link to="/words" className="tf-btn tf-btn-ghost">
+            管理词库
+          </Link>
+        }
+      />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start">
+        <div className="min-w-0 space-y-5 lg:col-start-1 lg:row-start-1">
       {/*
         练习方式：唯一的练法选择器。
         原来这里是「练习模式」+「练习流程」两个并列选择器，概念重叠
         （"只跟打"与"跟打模式"是同一件事），用户要做两次含义相近的选择。
         现在合并为一组，分"组合练法"与"单一练法"两类展示。
       */}
-      <section className="mb-6">
-        <h2 className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-muted">
+      <section className="tf-card p-4">
+        <h2 className="tf-section-title">
           <span>练习方式</span>
-          <span className="normal-case text-muted/70">
+          <span className="text-[11px] font-normal normal-case tracking-normal text-muted">
             {isGrouped(settings.flowPreset) ? `每组 ${settings.groupSize} 词循环` : '整批过一遍'}
           </span>
         </h2>
@@ -424,11 +426,11 @@ export default function PracticePage() {
       </section>
 
       {/* 词库 */}
-      <section className="mb-6">
-        <h2 className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-muted">
+      <section className="tf-card p-4">
+        <h2 className="tf-section-title">
           <span>选择词库</span>
           {activeBank && (
-            <span className="normal-case text-muted/70">
+            <span className="text-[11px] font-normal normal-case tracking-normal text-muted">
               {learnedInBank} / {activeBank.count} 已学
             </span>
           )}
@@ -510,62 +512,73 @@ export default function PracticePage() {
           管理词库与导入自定义词库 →
         </button>
       </section>
-
-      {/* 轮次大小 */}
-      <section className="mb-6 flex items-center justify-between gap-4 rounded-xl border border-line bg-surface px-4 py-3">
-        <div>
-          <div className="text-sm font-medium text-ink">本轮词数</div>
-          <div className="text-[11px] text-muted">10–50，默认跟随每日目标</div>
         </div>
-        <div className="flex items-center gap-2">
-          <input
-            type="range"
-            min={10}
-            max={50}
-            step={5}
-            value={roundSize}
-            onChange={(e) => setRoundSize(Number(e.target.value))}
-            className="w-32 accent-[rgb(var(--tf-accent))]"
-          />
-          <span className="tf-mono w-8 text-right text-sm font-semibold tabular-nums text-ink">
-            {roundSize}
-          </span>
-        </div>
-      </section>
 
-      {error && (
-        <div className="mb-4 rounded-lg border border-error/40 bg-error/10 px-3 py-2 text-sm text-error">
-          {error}
-        </div>
-      )}
+        <aside className="space-y-4 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1">
+          <section className="tf-card p-4">
+            <div className="tf-section-title mb-2.5">今日进度</div>
+            <div className="flex items-baseline gap-1.5">
+              <span className="tf-mono text-[26px] font-semibold leading-none tabular-nums text-ink">
+                {counts.todayNew}
+              </span>
+              <span className="text-xs text-muted">/ {settings.dailyNewTarget} 个新词</span>
+            </div>
+            <Progress
+              className="mt-3"
+              value={(counts.todayNew / Math.max(1, settings.dailyNewTarget)) * 100}
+            />
+            <div className="mt-3 flex items-center justify-between text-xs text-muted">
+              <span>今日复习</span>
+              <span className="tf-mono font-semibold tabular-nums text-ink">
+                {counts.todayReviewed}
+              </span>
+            </div>
+          </section>
 
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => void startRound()}
-          disabled={loading || !bankId}
-          className="tf-btn tf-btn-primary flex-1 py-2.5 text-sm sm:flex-none sm:px-8"
-        >
-          {loading ? '加载词库…' : '开始'}
-          {!loading && <IconArrowRight width={15} height={15} />}
-        </button>
+          <section className="tf-card p-4">
+            <div className="tf-section-title mb-2.5">本轮词数</div>
+            <div className="flex items-center gap-2.5">
+              <input
+                type="range"
+                min={10}
+                max={50}
+                step={5}
+                value={roundSize}
+                aria-label="本轮词数"
+                onChange={(e) => setRoundSize(Number(e.target.value))}
+                className="min-w-0 flex-1 accent-[rgb(var(--tf-accent))]"
+              />
+              <span className="tf-mono w-7 text-right text-base font-semibold tabular-nums text-ink">
+                {roundSize}
+              </span>
+            </div>
+            <div className="mt-1.5 text-[11px] text-muted">10–50，默认跟随每日目标</div>
+          </section>
+
+          {error && <Notice tone="error">{error}</Notice>}
+
+          <button
+            type="button"
+            onClick={() => void startRound()}
+            disabled={loading || !bankId}
+            className="tf-btn tf-btn-primary w-full"
+            style={{ height: 40, fontSize: 14 }}
+          >
+            {loading ? '加载词库…' : '开始'}
+            {!loading && <IconArrowRight width={15} height={15} />}
+          </button>
+
+          <section className="tf-card p-4">
+            <div className="tf-section-title mb-2">小提示</div>
+            <ul className="space-y-2 text-xs leading-relaxed text-muted">
+              <li>{formatKeyLabel(settings.shortcuts.next)} 键进入下一个词；没打完就按会被记为答错，自动进错词本。</li>
+              <li>{formatKeyLabel(settings.shortcuts.replay)} 键重听当前单词的发音，练听写时不用动鼠标。</li>
+              <li>每个词的复习间隔由 FSRS 算法安排，答得越稳间隔越长。</li>
+            </ul>
+          </section>
+        </aside>
       </div>
-
-      <div className="mt-8 rounded-xl border border-line bg-surface p-4">
-        <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">小提示</div>
-        <ul className="space-y-1.5 text-xs leading-relaxed text-muted">
-          <li>· 打错的字符不会前进，必须改对才能继续——这样才能避免把错拼法练成肌肉记忆。</li>
-          <li>
-            · {formatKeyLabel(settings.shortcuts.next)}{' '}
-            键进入下一个词；没打完就按会被记为答错，自动进错词本。
-          </li>
-          <li>
-            · {formatKeyLabel(settings.shortcuts.replay)} 键重听当前单词的发音，练听写时不用动鼠标。
-          </li>
-          <li>· 每个词的复习间隔由 FSRS 算法安排，答得越稳间隔越长。</li>
-        </ul>
-      </div>
-    </div>
+    </Page>
   );
 }
 

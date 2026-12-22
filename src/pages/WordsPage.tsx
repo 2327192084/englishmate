@@ -7,7 +7,16 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type CustomBank } from '@/db';
 import { listCustomBanks, loadBankIndex, CATEGORY_LABEL, invalidateCache } from '@/data/wordbanks';
 import type { MistakeKind, UserWord, WordbankMeta, WordEntry } from '@/types';
-import { Chip, EmptyState, Segmented, Skeleton } from '@/components/ui';
+import {
+  Chip,
+  EmptyState,
+  Notice,
+  Page,
+  PageHeader,
+  Progress,
+  Segmented,
+  Skeleton,
+} from '@/components/ui';
 import { IconBook, IconStar, IconTrash, IconUpload, IconVolume } from '@/components/Icons';
 import { speak } from '@/lib/speech';
 import { useSettings } from '@/store/settings';
@@ -42,29 +51,28 @@ export default function WordsPage() {
   }, []);
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-8">
-      <header className="mb-5">
-        <h1 className="text-xl font-semibold text-ink">词库</h1>
-        <p className="mt-1 text-sm text-muted">
-          {builtinCount === null ? '加载中…' : `内置 ${builtinCount} 个词库`}，也可导入自己的词表
-        </p>
-      </header>
-
-      <div className="mb-5">
-        <Segmented<Tab>
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'banks', label: '全部词库' },
-            { value: 'wrong', label: '错词本' },
-            { value: 'favorite', label: '收藏' },
-            { value: 'mastered', label: '已掌握' },
-          ]}
-        />
-      </div>
+    <Page narrow>
+      <PageHeader
+        title="词库"
+        subtitle={`${builtinCount === null ? '加载中…' : `内置 ${builtinCount} 个词库`}，也可导入自己的词表；错词、收藏与已掌握都在这里集中管理`}
+        actions={
+          <Segmented<Tab>
+            ariaLabel="词库分类"
+            value={tab}
+            onChange={setTab}
+            size="sm"
+            options={[
+              { value: 'banks', label: '全部词库' },
+              { value: 'wrong', label: '错词本' },
+              { value: 'favorite', label: '收藏' },
+              { value: 'mastered', label: '已掌握' },
+            ]}
+          />
+        }
+      />
 
       {tab === 'banks' ? <BanksTab /> : <WordListTab tab={tab} />}
-    </div>
+    </Page>
   );
 }
 
@@ -169,8 +177,8 @@ function BanksTab() {
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => fileRef.current?.click()} className="tf-btn text-xs">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <button type="button" onClick={() => fileRef.current?.click()} className="tf-btn">
           <IconUpload width={14} height={14} />
           导入自定义词库
         </button>
@@ -191,58 +199,62 @@ function BanksTab() {
       </div>
 
       {importMsg && (
-        <div className="mb-3 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-accent">
+        <Notice tone="ok" className="mb-3">
           {importMsg}
-        </div>
+        </Notice>
       )}
 
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         {banks.map((b) => {
           const prog = progress.get(b.id) ?? { learned: 0, mastered: 0 };
           const pct = b.count ? Math.round((prog.learned / b.count) * 100) : 0;
           const isCustom = b.id.startsWith('custom:');
           return (
-            <div key={b.id} className="tf-card group flex flex-col gap-2 px-3.5 py-3">
+            <article key={b.id} className="tf-card group flex flex-col px-4 py-3.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-medium text-ink">{b.name}</span>
+                    <span className="truncate text-[14px] font-semibold text-ink">{b.name}</span>
                     {isCustom && <Chip>自定义</Chip>}
                   </div>
-                  <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted">
+                  <div className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted">
                     {b.description}
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <Link
-                    to={`/practice?bank=${encodeURIComponent(b.id)}`}
-                    className="rounded px-1.5 py-0.5 text-[11px] font-medium text-accent hover:bg-accent/10"
+                {isCustom && (
+                  <button
+                    type="button"
+                    onClick={() => void removeBank(b)}
+                    className="shrink-0 rounded p-1 text-muted transition-opacity hover:text-error lg:opacity-0 lg:group-hover:opacity-100"
+                    aria-label="删除词库"
                   >
-                    练
-                  </Link>
-                  {isCustom && (
-                    <button
-                      type="button"
-                      onClick={() => void removeBank(b)}
-                      className="rounded p-1 text-muted opacity-0 transition-opacity hover:text-error group-hover:opacity-100"
-                      aria-label="删除词库"
-                    >
-                      <IconTrash width={13} height={13} />
-                    </button>
-                  )}
-                </div>
+                    <IconTrash width={13} height={13} />
+                  </button>
+                )}
               </div>
 
-              <div className="flex items-center gap-2">
-                <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface2">
-                  <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
-                </div>
-                <span className="tf-mono shrink-0 text-[10px] tabular-nums text-muted">
+              <div className="mt-3 flex items-center gap-2.5">
+                <Progress value={pct} className="flex-1" />
+                <span className="tf-mono shrink-0 text-[11px] tabular-nums text-muted">
                   {prog.learned}/{b.count}
                 </span>
               </div>
-              <div className="text-[10px] text-muted/60">{CATEGORY_LABEL[b.category]}</div>
-            </div>
+
+              <div className="mt-3 flex items-center justify-between gap-2 border-t border-line/70 pt-2.5">
+                <span className="flex items-center gap-1.5 text-[11px] text-muted">
+                  <span className="rounded bg-surface2 px-1.5 py-0.5 text-[10px] font-medium text-muted">
+                    {CATEGORY_LABEL[b.category]}
+                  </span>
+                  {pct === 100 && <span className="text-correct">已学完</span>}
+                </span>
+                <Link
+                  to={`/practice?bank=${encodeURIComponent(b.id)}`}
+                  className="tf-btn tf-btn-sm tf-btn-ghost"
+                >
+                  去练习 →
+                </Link>
+              </div>
+            </article>
           );
         })}
       </div>
@@ -345,14 +357,17 @@ function WordListTab({ tab }: { tab: 'wrong' | 'favorite' | 'mastered' }) {
 
   return (
     <div>
-      <div className="mb-3 flex items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="搜索单词或释义…"
-          className="tf-input max-w-xs"
+          aria-label="搜索单词或释义"
+          className="tf-input w-full max-w-xs"
         />
-        <span className="tf-mono text-xs text-muted">{filtered.length} 条</span>
+        <span className="tf-chip tf-mono">
+          <span className="tabular-nums">{filtered.length}</span> 条
+        </span>
       </div>
 
       {tab === 'wrong' && totalClassified > 0 && (

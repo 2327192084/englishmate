@@ -1,11 +1,10 @@
 /** 成就页：全部成就的解锁进度 */
-import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/db';
 import { ACHIEVEMENTS } from '@/data/achievements';
 import { aggregateDaily, computeStreak, summarize } from '@/lib/stats';
 import { todayCounts } from '@/services/learning';
-import { Progress, Skeleton } from '@/components/ui';
+import { Page, PageHeader, Progress, Skeleton } from '@/components/ui';
 import { IconTrophy } from '@/components/Icons';
 import { useState, useMemo } from 'react';
 
@@ -45,29 +44,30 @@ export default function AchievementsPage() {
   const pct = Math.round((unlockedSet.size / ACHIEVEMENTS.length) * 100);
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8">
-      <header className="mb-5">
-        <h1 className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <IconTrophy width={20} height={20} className="text-amber-400" />
-          成就
-        </h1>
-        <p className="mt-1 text-sm text-muted">
-          已解锁 {unlockedSet.size} / {ACHIEVEMENTS.length}
-        </p>
-        <Progress value={pct} className="mt-2 max-w-xs" />
-      </header>
+    <Page narrow>
+      <PageHeader
+        title="成就"
+        icon={<IconTrophy width={22} height={22} className="text-amber-400" />}
+        subtitle={`已解锁 ${unlockedSet.size} / ${ACHIEVEMENTS.length} 项，继续练习解锁更多`}
+        actions={
+          <div className="flex w-full items-center gap-3 sm:w-56">
+            <Progress value={pct} className="flex-1" />
+            <span className="tf-mono text-xs font-semibold tabular-nums text-ink">{pct}%</span>
+          </div>
+        }
+      />
 
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         {ACHIEVEMENTS.map((a) => {
           const got = unlockedSet.has(a.id);
           const p = progressOf(a.id, ctx);
           return (
             <div
               key={a.id}
-              className={`tf-card flex items-center gap-3 px-3.5 py-3 ${got ? 'border-amber-400/40' : ''}`}
+              className={`tf-card flex items-center gap-3 px-4 py-3.5 ${got ? 'border-amber-400/40' : ''}`}
             >
               <div
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg ${
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl ${
                   got ? 'bg-amber-400/15' : 'bg-surface2 opacity-40 grayscale'
                 }`}
               >
@@ -75,15 +75,19 @@ export default function AchievementsPage() {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <span className={`text-sm font-medium ${got ? 'text-ink' : 'text-muted'}`}>
+                  <span className={`truncate text-sm font-medium ${got ? 'text-ink' : 'text-muted'}`}>
                     {a.name}
                   </span>
-                  {got && <span className="text-[10px] text-amber-400">已解锁</span>}
+                  {got && (
+                    <span className="shrink-0 rounded-full bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-400">
+                      已解锁
+                    </span>
+                  )}
                 </div>
                 <div className="truncate text-[11px] text-muted">{a.description}</div>
                 {!got && p < 1 && (
-                  <div className="mt-1 flex items-center gap-1.5">
-                    <Progress value={p * 100} className="max-w-[120px]" />
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <Progress value={p * 100} className="max-w-[140px]" />
                     <span className="tf-mono text-[10px] tabular-nums text-muted/70">
                       {Math.round(p * 100)}%
                     </span>
@@ -94,13 +98,7 @@ export default function AchievementsPage() {
           );
         })}
       </div>
-
-      <div className="mt-6 text-center">
-        <Link to="/practice" className="tf-btn tf-btn-primary text-xs">
-          继续练习解锁更多
-        </Link>
-      </div>
-    </div>
+    </Page>
   );
 }
 

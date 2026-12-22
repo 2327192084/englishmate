@@ -14,7 +14,16 @@ import { buildRound } from '@/data/round';
 import { usePractice } from '@/store/practice';
 import { useSettings } from '@/store/settings';
 import { retrievability } from '@/lib/fsrs';
-import { EmptyState, Progress, Segmented, Skeleton } from '@/components/ui';
+import {
+  EmptyState,
+  Notice,
+  Page,
+  PageHeader,
+  Progress,
+  Segmented,
+  Skeleton,
+  StatBlock,
+} from '@/components/ui';
 import { IconFlame, IconRefresh, IconVolume } from '@/components/Icons';
 import { speak } from '@/lib/speech';
 
@@ -156,49 +165,56 @@ export default function ReviewPage() {
     );
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8">
-      <header className="mb-5">
-        <h1 className="text-xl font-semibold text-ink">复习队列</h1>
-        <p className="mt-1 text-sm text-muted">
-          按 FSRS 记忆曲线安排：到期越久、越容易忘的词排在最前
-        </p>
-      </header>
+    <Page>
+      <PageHeader
+        title="复习队列"
+        subtitle="按 FSRS 记忆曲线安排：到期越久、越容易忘的词排在最前"
+        actions={
+          <button
+            type="button"
+            onClick={() => void handleStart()}
+            disabled={starting || dueList.length === 0 || learned === 0}
+            className="tf-btn tf-btn-primary"
+          >
+            <IconRefresh width={14} height={14} />
+            {starting
+              ? '准备中…'
+              : `开始复习${dueList.length ? `（${Math.min(dueList.length, settings.roundSize)} 词）` : ''}`}
+          </button>
+        }
+      />
 
       {/* 概览 */}
-      <div className="mb-5 grid grid-cols-3 gap-2">
-        <div className="tf-card px-3 py-3 text-center">
-          <div className="tf-mono text-2xl font-semibold tabular-nums text-error">
-            {dueList.length}
-          </div>
-          <div className="text-[11px] text-muted">已到期</div>
-        </div>
-        <div className="tf-card px-3 py-3 text-center">
-          <div className="tf-mono text-2xl font-semibold tabular-nums text-accent">
-            {soonList.length}
-          </div>
-          <div className="text-[11px] text-muted">3 天内到期</div>
-        </div>
-        <div className="tf-card px-3 py-3 text-center">
-          <div className="tf-mono text-2xl font-semibold tabular-nums text-ink">{learned}</div>
-          <div className="text-[11px] text-muted">学习中</div>
-        </div>
+      <div className="mb-3 grid gap-3 sm:grid-cols-3">
+        <StatBlock label="已到期" value={dueList.length} tone="error" hint="现在就该复习的词" />
+        <StatBlock label="3 天内到期" value={soonList.length} tone="accent" hint="即将进入队列" />
+        <StatBlock label="学习中" value={learned} hint={`共 ${userWords.length} 个词`} />
       </div>
 
+      {error && (
+        <Notice tone="error" className="mb-3">
+          {error}
+        </Notice>
+      )}
+
       {learned === 0 ? (
-        <EmptyState
-          icon={<IconFlame width={32} height={32} />}
-          title="还没有需要复习的词"
-          hint="先学一些新词，FSRS 会在你快要忘记的时候把它们排进复习队列。"
-          action={
-            <Link to="/practice" className="tf-btn tf-btn-primary mt-2 text-xs">
-              去学新词
-            </Link>
-          }
-        />
+        <div className="tf-card">
+          <EmptyState
+            icon={<IconFlame width={32} height={32} />}
+            title="还没有需要复习的词"
+            hint="先学一些新词，FSRS 会在你快要忘记的时候把它们排进复习队列。"
+            action={
+              <Link to="/practice" className="tf-btn tf-btn-primary mt-2">
+                去学新词
+              </Link>
+            }
+          />
+        </div>
       ) : (
         <>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <Segmented<Bucket>
+              ariaLabel="复习范围"
               value={bucket}
               onChange={setBucket}
               size="sm"
@@ -208,42 +224,27 @@ export default function ReviewPage() {
                 { value: 'all', label: `全部 ${userWords.length}` },
               ]}
             />
-            <button
-              type="button"
-              onClick={() => void handleStart()}
-              disabled={starting || dueList.length === 0}
-              className="tf-btn tf-btn-primary text-xs"
-            >
-              <IconRefresh width={14} height={14} />
-              {starting
-                ? '准备中…'
-                : `开始复习（${Math.min(dueList.length, settings.roundSize)} 词）`}
-            </button>
-          </div>
-
-          {error && (
-            <div className="mb-3 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs text-amber-400">
-              {error}
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-muted">开始复习时使用</span>
+              <Segmented<PracticeMode>
+                ariaLabel="复习模式"
+                value={mode}
+                onChange={setMode}
+                size="sm"
+                options={[
+                  { value: 'typing', label: '跟打' },
+                  { value: 'dictation', label: '听写' },
+                  { value: 'recall', label: '默写' },
+                  { value: 'choice', label: '辨认' },
+                ]}
+              />
             </div>
-          )}
-
-          <div className="mb-4 flex items-center gap-2">
-            <span className="text-[11px] text-muted">模式</span>
-            <Segmented<PracticeMode>
-              value={mode}
-              onChange={setMode}
-              size="sm"
-              options={[
-                { value: 'typing', label: '跟打' },
-                { value: 'dictation', label: '听写' },
-                { value: 'recall', label: '默写' },
-                { value: 'choice', label: '辨认' },
-              ]}
-            />
           </div>
 
           {shown.length === 0 ? (
-            <EmptyState title="这个分组里暂时没有词" hint="换一个分组看看。" />
+            <div className="tf-card">
+              <EmptyState title="这个分组里暂时没有词" hint="换一个分组看看。" />
+            </div>
           ) : (
             <div className="overflow-hidden rounded-xl border border-line bg-surface">
               <div className="max-h-[60vh] divide-y divide-line overflow-y-auto">
@@ -255,7 +256,7 @@ export default function ReviewPage() {
           )}
         </>
       )}
-    </div>
+    </Page>
   );
 }
 

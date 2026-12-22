@@ -14,7 +14,7 @@ import {
   formatKeyLabel,
   isDefaultShortcuts,
 } from '@/lib/keys';
-import { Segmented } from '@/components/ui';
+import { Notice, Page, PageHeader, Segmented } from '@/components/ui';
 import AiSettingsSection from '@/components/AiSettingsSection';
 import { IconDownload, IconRefresh, IconTrash, IconUpload, IconVolume } from '@/components/Icons';
 import { canSpeak, isVoiceQualityDegraded, speak } from '@/lib/speech';
@@ -115,33 +115,24 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-8">
-      <header className="mb-6">
-        <h1 className="text-xl font-semibold text-ink">设置</h1>
-        <p className="mt-1 text-sm text-muted">偏好保存在本地，换设备请用备份导入</p>
-      </header>
+    <Page narrow>
+      <PageHeader title="设置" subtitle="偏好保存在本地，换设备请用备份导入" />
 
       {msg && (
-        <div
-          className={`mb-4 rounded-lg border px-3 py-2 text-xs ${
-            msg.tone === 'ok'
-              ? 'border-accent/40 bg-accent/10 text-accent'
-              : 'border-error/40 bg-error/10 text-error'
-          }`}
-        >
+        <Notice tone={msg.tone === 'ok' ? 'ok' : 'error'} className="mb-4">
           {msg.text}
-        </div>
+        </Notice>
       )}
 
       <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:gap-7">
         {/* 左侧分类导航（移动端折成横向换行） */}
         <nav
           aria-label="设置分类"
-          className="flex shrink-0 flex-wrap gap-1 sm:sticky sm:top-4 sm:w-40 sm:flex-col sm:flex-nowrap"
+          className="flex shrink-0 flex-wrap gap-1 sm:sticky sm:top-6 sm:w-44 sm:flex-col sm:flex-nowrap"
         >
           {CATEGORY_GROUPS.map((group) => (
             <div key={group.group} className="contents sm:block">
-              <div className="hidden px-3 pb-1 pt-3 text-[10px] tracking-wider text-muted/60 sm:block">
+              <div className="hidden px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-faint sm:block first:pt-0">
                 {group.group}
               </div>
               {group.items.map((item) => {
@@ -152,11 +143,7 @@ export default function SettingsPage() {
                     type="button"
                     onClick={() => setCat(item.id)}
                     aria-current={active ? 'page' : undefined}
-                    className={`rounded-lg px-3 py-1.5 text-left text-xs transition sm:w-full ${
-                      active
-                        ? 'bg-surface2 font-medium text-ink'
-                        : 'text-muted hover:bg-surface hover:text-ink'
-                    }`}
+                    className={`tf-nav-item${active ? ' tf-nav-item-active' : ''}`}
                   >
                     {item.label}
                   </button>
@@ -496,7 +483,7 @@ export default function SettingsPage() {
           </div>
         </div>
       </div>
-    </div>
+    </Page>
   );
 }
 
@@ -510,10 +497,10 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="mb-4 rounded-xl border border-line bg-surface px-4 py-3.5">
-      <div className="mb-2.5">
-        <h2 className="text-sm font-medium text-ink">{title}</h2>
-        {hint && <p className="mt-0.5 text-[11px] text-muted">{hint}</p>}
+    <section className="tf-card mb-4 px-4 py-4">
+      <div className="mb-3">
+        <h2 className="tf-card-title">{title}</h2>
+        {hint && <p className="tf-card-sub mt-0.5">{hint}</p>}
       </div>
       <div className="space-y-2.5">{children}</div>
     </section>

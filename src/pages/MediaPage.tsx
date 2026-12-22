@@ -65,7 +65,15 @@ import { loadArticleGlossary, lookupArticleWord } from '@/data/articleGlossary';
 import { resolveRemoteUrl } from '@/data/rss';
 import type { ShadowStep } from '@/lib/shadowing';
 import { speak } from '@/lib/speech';
-import { Chip, EmptyState, Progress, Segmented, Skeleton } from '@/components/ui';
+import {
+  Chip,
+  EmptyState,
+  Notice,
+  PageHeader,
+  Progress,
+  Segmented,
+  Skeleton,
+} from '@/components/ui';
 import { IconTrash } from '@/components/Icons';
 import RssPanel from '@/components/RssPanel';
 import ShadowingPanel from '@/components/ShadowingPanel';
@@ -1878,7 +1886,7 @@ export default function MediaPage() {
 
   return (
     <div
-      className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8"
+      className="tf-page"
       onDragEnter={onDragEnter}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
@@ -1894,37 +1902,34 @@ export default function MediaPage() {
           </div>
         </div>
       )}
-      <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-xl font-semibold text-ink">看剧学习 · 原声媒体</h1>
-          <p className="mt-1 text-sm text-muted">
-            本地视频 / 音频 + 播客订阅：点台词里的词查释义、加生词、收藏好句；mp4/webm/mov/mkv/avi 等常见格式自动适配播放，记住看到哪儿；没有字幕也能先导入，之后可提取内嵌字幕或补字幕
-          </p>
-        </div>
-        {!active && tab === 'library' && (
-          <button type="button" onClick={startImport} className="tf-btn tf-btn-primary px-3 py-1.5 text-sm">
-            ＋ 导入剧集
-          </button>
-        )}
-      </header>
-
       {!active && (
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <Segmented<'library' | 'rss'>
-            size="sm"
-            value={tab}
-            onChange={(v) => setTab(v)}
-            options={[
-              { value: 'library', label: '我的媒体' },
-              { value: 'rss', label: '播客 / 电台订阅' },
-            ]}
-          />
-          <span className="text-[11px] text-muted">
-            {tab === 'library'
-              ? '本机视频/音频 + 字幕'
-              : '粘贴 RSS / Atom 地址订阅播客电台，挑一集加入学习'}
-          </span>
-        </div>
+        <PageHeader
+          title="看剧学习 · 原声媒体"
+          subtitle={
+            tab === 'library'
+              ? '本地视频 / 音频 + 播客订阅：点台词里的词查释义、加生词、收藏好句；常见格式自动适配播放并记住看到哪儿，没有字幕也能先导入'
+              : '粘贴 RSS / Atom 地址订阅播客电台，挑一集加入学习；离线或没有字幕时可以 AI 听写生成带时间戳的字幕'
+          }
+          actions={
+            <>
+              <Segmented<'library' | 'rss'>
+                ariaLabel="媒体来源"
+                size="sm"
+                value={tab}
+                onChange={(v) => setTab(v)}
+                options={[
+                  { value: 'library', label: '我的媒体' },
+                  { value: 'rss', label: '播客 / 电台订阅' },
+                ]}
+              />
+              {tab === 'library' && (
+                <button type="button" onClick={startImport} className="tf-btn tf-btn-primary">
+                  ＋ 导入剧集
+                </button>
+              )}
+            </>
+          }
+        />
       )}
 
       {/* 隐藏的 Web 文件选择器 */}
@@ -1951,11 +1956,23 @@ export default function MediaPage() {
       />
 
       {toast && (
-        <div className="mb-3 flex items-start justify-between gap-2 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-ink">
-          <span>{toast}</span>
-          <button type="button" onClick={() => setToast(null)} className="shrink-0 text-muted hover:text-ink">
-            ✕
-          </button>
+        <div className="pointer-events-none fixed left-1/2 top-4 z-[70] w-[min(680px,calc(100vw-2rem))] -translate-x-1/2">
+          <Notice
+            tone="info"
+            className="pointer-events-auto shadow-lg"
+            action={
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                aria-label="关闭提示"
+                className="shrink-0 text-muted hover:text-ink"
+              >
+                ✕
+              </button>
+            }
+          >
+            <span className="break-words">{toast}</span>
+          </Notice>
         </div>
       )}
 
@@ -1977,7 +1994,7 @@ export default function MediaPage() {
             </div>
           )}
           {items === null ? (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {Array.from({ length: 4 }).map((_, i) => (
                 <Skeleton key={i} className="h-28" />
               ))}
@@ -2058,7 +2075,7 @@ export default function MediaPage() {
                       : ''}
                 </div>
               ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {visibleItems.map((it) => {
                   const pct =
                     it.progress && it.duration && it.duration > 0
@@ -2122,20 +2139,24 @@ export default function MediaPage() {
       ) : (
         /* ── 播放器 ── */
         <div>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <button type="button" onClick={() => void goBack()} className="tf-btn shrink-0 px-2 py-1 text-xs">
+          <div className="mb-4 flex flex-col gap-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <button type="button" onClick={() => void goBack()} className="tf-btn shrink-0">
                 ← 剧集列表
               </button>
-              <h1 className="truncate text-lg font-semibold text-ink" title={active.title}>
+              <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-ink" title={active.title}>
                 {active.title}
               </h1>
+              <span className="tf-chip hidden shrink-0 sm:inline-flex">
+                {active.cues.length} 条字幕 · {active.subtitleName ?? '—'}
+              </span>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-surface px-2.5 py-2">
+              <span className="mr-1 text-[11px] font-medium text-muted">字幕工具</span>
               <button
                 type="button"
                 onClick={() => setOnlineDialog({})}
-                className="tf-btn px-2 py-1 text-[11px]"
+                className="tf-btn tf-btn-sm"
                 title="从订阅单集网页或文字稿页在线获取文字稿 / 字幕，或粘贴文字稿、导入在线 .srt / .vtt"
               >
                 {active.cues.length > 0 ? '在线换字幕' : '在线获取字幕'}
@@ -2145,7 +2166,7 @@ export default function MediaPage() {
                   <button
                     type="button"
                     onClick={() => setAiDialog(true)}
-                    className="tf-btn px-2 py-1 text-[11px]"
+                    className="tf-btn tf-btn-sm"
                     title="用 AI 听写音频生成带时间戳的字幕（云端 API 或本机 Whisper，无需自己找文字稿）"
                   >
                     AI 生成字幕
@@ -2153,7 +2174,7 @@ export default function MediaPage() {
                   <button
                     type="button"
                     onClick={() => void openExtractDialog()}
-                    className="tf-btn px-2 py-1 text-[11px]"
+                    className="tf-btn tf-btn-sm"
                     title="从视频内嵌的字幕轨里提取文字字幕（替换当前字幕，进度不受影响）"
                   >
                     提取内嵌字幕
@@ -2161,7 +2182,7 @@ export default function MediaPage() {
                   <button
                     type="button"
                     onClick={() => void changeExternalSubtitle()}
-                    className="tf-btn px-2 py-1 text-[11px]"
+                    className="tf-btn tf-btn-sm"
                     title="使用外部的 SRT / VTT / ASS 字幕文件（替换当前字幕，进度不受影响）"
                   >
                     {active.cues.length > 0 ? '换外部字幕' : '添加字幕文件'}
@@ -2172,19 +2193,16 @@ export default function MediaPage() {
                 <button
                   type="button"
                   onClick={() => subtitleInputRef.current?.click()}
-                  className="tf-btn px-2 py-1 text-[11px]"
+                  className="tf-btn tf-btn-sm"
                   title="使用外部的 SRT / VTT / ASS 字幕文件（替换当前字幕，进度不受影响）"
                 >
                   {active.cues.length > 0 ? '换字幕文件' : '添加字幕文件'}
                 </button>
               )}
-              <span className="text-[11px] text-muted">
-                {active.cues.length} 条字幕 · 字幕：{active.subtitleName ?? '—'}
-              </span>
             </div>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
             {/* 左列：视频 + 当前字幕 + 控件 + 点词卡 */}
             <div className="min-w-0">
               {prep?.phase === 'error' ? (
@@ -2443,35 +2461,39 @@ export default function MediaPage() {
                         {formatCueTime(currentCue.start)} → {formatCueTime(currentCue.end)}
                       </span>
                       <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => player.nudgeSubtitleSize(-SUBTITLE_SIZE_STEP)}
-                          disabled={ps.subtitleSize <= SUBTITLE_SIZE_MIN}
-                          className="rounded px-1 py-0.5 hover:text-white disabled:opacity-40"
-                          aria-label="缩小字幕"
-                          title="缩小字幕（−）"
-                        >
-                          A−
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => player.setSubtitleSize(1)}
-                          className="tf-mono rounded px-1 py-0.5 hover:text-white"
-                          title="恢复默认字幕大小"
-                          aria-label="恢复默认字幕大小"
-                        >
-                          {Math.round(ps.subtitleSize * 100)}%
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => player.nudgeSubtitleSize(SUBTITLE_SIZE_STEP)}
-                          disabled={ps.subtitleSize >= SUBTITLE_SIZE_MAX}
-                          className="rounded px-1 py-0.5 hover:text-white disabled:opacity-40"
-                          aria-label="放大字幕"
-                          title="放大字幕（+）"
-                        >
-                          A+
-                        </button>
+                        {isFullscreen && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => player.nudgeSubtitleSize(-SUBTITLE_SIZE_STEP)}
+                              disabled={ps.subtitleSize <= SUBTITLE_SIZE_MIN}
+                              className="rounded px-1 py-0.5 hover:text-white disabled:opacity-40"
+                              aria-label="缩小字幕"
+                              title="缩小字幕（−）"
+                            >
+                              A−
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => player.setSubtitleSize(1)}
+                              className="tf-mono rounded px-1 py-0.5 hover:text-white"
+                              title="恢复默认字幕大小"
+                              aria-label="恢复默认字幕大小"
+                            >
+                              {Math.round(ps.subtitleSize * 100)}%
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => player.nudgeSubtitleSize(SUBTITLE_SIZE_STEP)}
+                              disabled={ps.subtitleSize >= SUBTITLE_SIZE_MAX}
+                              className="rounded px-1 py-0.5 hover:text-white disabled:opacity-40"
+                              aria-label="放大字幕"
+                              title="放大字幕（+）"
+                            >
+                              A+
+                            </button>
+                          </>
+                        )}
                         <button
                           type="button"
                           onClick={() => openCalib(curIdx)}
@@ -2639,8 +2661,9 @@ export default function MediaPage() {
                 </span>
               </div>
 
-              {/* 控制条 */}
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+              {/* 控制条：第一排播放控制，第二排学习开关 */}
+              <div className="mt-2 flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                 <button type="button" onClick={() => player.nudge(-5)} className="tf-btn px-2 py-1 text-xs">
                   -5s
                 </button>
@@ -2658,7 +2681,7 @@ export default function MediaPage() {
                 <select
                   value={ps.rate}
                   onChange={(e) => player.setRate(Number(e.target.value))}
-                  className="tf-input px-2 py-1 text-xs"
+                  className="tf-input !h-8 !w-auto shrink-0 px-2 py-1 text-xs"
                   aria-label="播放速度"
                 >
                   {[0.5, 0.75, 1, 1.25, 1.5, 2].map((r) => (
@@ -2667,6 +2690,20 @@ export default function MediaPage() {
                     </option>
                   ))}
                 </select>
+                {active.kind !== 'audio' && videoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => void toggleFullscreen()}
+                    className={`tf-btn ml-auto px-2 py-1 text-xs ${isFullscreen ? 'text-accent' : ''}`}
+                    title="全屏播放（F）；字幕显示在画面内，点击单词仍可查释义"
+                  >
+                    {isFullscreen ? '退出全屏' : '⛶ 全屏'}
+                  </button>
+                )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface px-2.5 py-2">
+                <span className="mr-1 text-[11px] font-medium text-muted">循环与字幕</span>
                 <button
                   type="button"
                   onClick={() => player.setLoop(!ps.loop)}
@@ -2717,7 +2754,7 @@ export default function MediaPage() {
                     onChange={(e) => {
                       player.setGapSec(Number(e.target.value));
                     }}
-                    className="tf-input px-2 py-1 text-xs"
+                    className="tf-input !h-8 !w-auto shrink-0 px-2 py-1 text-xs"
                     aria-label="留白停顿秒数"
                     title="每句播完后停顿的秒数"
                   >
@@ -2784,16 +2821,7 @@ export default function MediaPage() {
                     A+
                   </button>
                 </div>
-                {active.kind !== 'audio' && videoUrl && (
-                  <button
-                    type="button"
-                    onClick={() => void toggleFullscreen()}
-                    className={`tf-btn px-2 py-1 text-xs ${isFullscreen ? 'text-accent' : ''}`}
-                    title="全屏播放（F）；字幕显示在画面内，点击单词仍可查释义"
-                  >
-                    {isFullscreen ? '退出全屏' : '⛶ 全屏'}
-                  </button>
-                )}
+                </div>
               </div>
 
               {/* 字幕时间校准（针对当前选中的那一句） */}
