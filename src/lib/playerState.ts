@@ -25,6 +25,8 @@ export interface PlayerState {
   shadowGap: boolean;
   /** 留白跟读的停顿秒数（1–8） */
   gapSec: number;
+  /** 字幕字号倍率（0.6–2.0，默认 1） */
+  subtitleSize: number;
 }
 
 const STORAGE_KEY = 'englishmate.media.player';
@@ -37,6 +39,18 @@ interface StoredPrefs {
   subtitleLang: 'bilingual' | 'en' | 'zh';
   shadowGap: boolean;
   gapSec: number;
+  subtitleSize: number;
+}
+
+export const SUBTITLE_SIZE_MIN = 0.6;
+export const SUBTITLE_SIZE_MAX = 2;
+export const SUBTITLE_SIZE_STEP = 0.1;
+
+/** 夹取字幕字号倍率并保留两位小数 */
+export function clampSubtitleSize(size: number): number {
+  if (!Number.isFinite(size)) return 1;
+  const clamped = Math.min(SUBTITLE_SIZE_MAX, Math.max(SUBTITLE_SIZE_MIN, size));
+  return Math.round(clamped * 100) / 100;
 }
 
 const DEFAULT_PREFS: StoredPrefs = {
@@ -47,6 +61,7 @@ const DEFAULT_PREFS: StoredPrefs = {
   subtitleLang: 'bilingual',
   shadowGap: false,
   gapSec: 2,
+  subtitleSize: 1,
 };
 
 function loadPrefs(): StoredPrefs {
@@ -62,6 +77,10 @@ function loadPrefs(): StoredPrefs {
         : 'bilingual';
     const gapSec =
       typeof parsed.gapSec === 'number' && parsed.gapSec >= 1 && parsed.gapSec <= 8 ? parsed.gapSec : 2;
+    const subtitleSize =
+      typeof parsed.subtitleSize === 'number' && parsed.subtitleSize >= SUBTITLE_SIZE_MIN && parsed.subtitleSize <= SUBTITLE_SIZE_MAX
+        ? clampSubtitleSize(parsed.subtitleSize)
+        : 1;
     return {
       rate,
       loop: Boolean(parsed.loop),
@@ -70,6 +89,7 @@ function loadPrefs(): StoredPrefs {
       subtitleLang: lang,
       shadowGap: Boolean(parsed.shadowGap),
       gapSec,
+      subtitleSize,
     };
   } catch {
     return { ...DEFAULT_PREFS };
@@ -203,6 +223,18 @@ export const player = {
     const v = Math.min(8, Math.max(1, Math.round(sec)));
     savePrefs({ gapSec: v });
     emit({ gapSec: v });
+  },
+
+  setSubtitleSize(size: number): void {
+    const v = clampSubtitleSize(size);
+    savePrefs({ subtitleSize: v });
+    emit({ subtitleSize: v });
+  },
+
+  nudgeSubtitleSize(delta: number): void {
+    const v = clampSubtitleSize(state.subtitleSize + delta);
+    savePrefs({ subtitleSize: v });
+    emit({ subtitleSize: v });
   },
 
   /** 从 <video> 读回实时状态（timeupdate / play / pause / loadedmetadata 时调） */

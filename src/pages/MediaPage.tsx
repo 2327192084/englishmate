@@ -20,7 +20,7 @@
  *    自定义文章「看剧收藏」，可在文章页跟打。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ChangeEvent, DragEvent } from 'react';
+import type { ChangeEvent, CSSProperties, DragEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type {
   MediaCue,
@@ -59,7 +59,7 @@ import {
   parseSubtitles,
 } from '@/lib/subtitles';
 import { clampMediaTime, makeDesktopSourceKey, makeWebSourceKey } from '@/lib/mediaIdentity';
-import { player } from '@/lib/playerState';
+import { player, SUBTITLE_SIZE_MAX, SUBTITLE_SIZE_MIN, SUBTITLE_SIZE_STEP } from '@/lib/playerState';
 import type { PlayerState } from '@/lib/playerState';
 import { loadArticleGlossary, lookupArticleWord } from '@/data/articleGlossary';
 import { resolveRemoteUrl } from '@/data/rss';
@@ -73,6 +73,8 @@ import ClipRecorder from '@/components/ClipRecorder';
 import OnlineSubtitleDialog from '@/components/OnlineSubtitleDialog';
 import AiSubtitleDialog from '@/components/AiSubtitleDialog';
 import type { OnlineSubtitleCandidate } from '@/data/onlineSubtitle';
+import { translateWithAssistant } from '@/data/aiSubtitle';
+import { isAssistantConfigured, loadAiConfig } from '@/lib/ai';
 import { cuesToSrt } from '@/lib/transcript';
 
 /* ── 小工具 ─────────────────────────────────────────────────────────────── */
@@ -213,31 +215,69 @@ function tokenize(text: string): TokenPart[] {
   return out;
 }
 
-/** 一行可点词的文本 */
+/** 一行可点词的文本；selectable 时用 span 渲染以便浏览器原生划选整句 */
 function Tokenized({
   text,
   onWord,
   className = '',
+  selectable = false,
 }: {
   text: string;
   onWord: (word: string, raw: string) => void;
   className?: string;
+  selectable?: boolean;
 }) {
   const parts = useMemo(() => tokenize(text), [text]);
+  const shared =
+    '-mx-0.5 rounded px-0.5 text-inherit underline-offset-2 hover:bg-accent/15 hover:underline hover:decoration-dotted';
+  if (!selectable) {
+    return (
+      <span className={className}>
+        {parts.map((p, i) =>
+          p.word ? (
+            <button
+              key={i}
+              type="button"
+              onClick={() => onWord(p.word as string, p.raw ?? p.text)}
+              className={shared}
+            >
+              {p.text}
+            </button>
+          ) : (
+            <span key={i}>{p.text}</span>
+          ),
+        )}
+      </span>
+    );
+  }
   return (
     <span className={className}>
       {parts.map((p, i) =>
         p.word ? (
-          <button
+          <span
             key={i}
-            type="button"
-            onClick={() => onWord(p.word as string, p.raw ?? p.text)}
-            className="-mx-0.5 rounded px-0.5 text-inherit underline-offset-2 hover:bg-accent/15 hover:underline hover:decoration-dotted"
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              // 正在划选时不把 mouseup 后的 click 当点词
+              const sel = typeof window !== 'undefined' ? window.getSelection()?.toString().trim() : '';
+              if (sel) return;
+              onWord(p.word as string, p.raw ?? p.text);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onWord(p.word as string, p.raw ?? p.text);
+              }
+            }}
+            className={`${shared} cursor-pointer select-text`}
           >
             {p.text}
-          </button>
+          </span>
         ) : (
-          <span key={i}>{p.text}</span>
+          <span key={i} className="select-text">
+            {p.text}
+          </span>
         ),
       )}
     </span>
@@ -257,6 +297,16 @@ interface SelectedWord {
   word: string;
   entry: WordEntry | null;
   cue: MediaCue;
+}
+
+/** 在字幕上划选一段文本（整句或短语）后显示的翻译 / 释义卡 */
+interface SelectionLookup {
+  text: string;
+  cue: MediaCue;
+  entries: { word: string; entry: WordEntry | null }[];
+  translation?: string;
+  translationState?: 'loading' | 'done' | 'error' | 'need-config';
+  translationError?: string;
 }
 
 /** 导入时「发现内嵌字幕」选择框的状态 */
@@ -296,6 +346,8 @@ export default function MediaPage() {
   const [prepNonce, setPrepNonce] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [selected, setSelected] = useState<SelectedWord | null>(null);
+  const [selection, setSelection] = useState<SelectionLookup | null>(null);
+  const selectionSeqRef = useRef(0);
   const [glossaryReady, setGlossaryReady] = useState(false);
 
   const [subPick, setSubPick] = useState<SubtitlePickState | null>(null);
@@ -346,6 +398,42 @@ export default function MediaPage() {
 
   const desktop = isDesktopMediaAvailable();
   const ps = usePlayerState();
+
+  /** 关闭释义卡/划选卡并清掉浏览器选区 */
+  const clearSelection = useCallback(() => {
+    selectionSeqRef.current += 1;
+    setSelection(null);
+    try {
+      window.getSelection()?.removeAllRanges();
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const stageStyle = useMemo(
+    () =>
+      ({
+        '--sub-scale': ps.subtitleSize,
+        '--sub-scale-meta': 1 + (ps.subtitleSize - 1) * 0.5,
+      }) as CSSProperties,
+    [ps.subtitleSize],
+  );
+
+  /** 划选且字幕无中文译文时，请文本助手（DeepSeek 等）翻译选中文本 */
+  const requestSelectionTranslation = useCallback((text: string) => {
+    const seq = ++selectionSeqRef.current;
+    setSelection((prev) => (prev ? { ...prev, translationState: 'loading', translationError: undefined } : prev));
+    void translateWithAssistant(text).then((res) => {
+      if (selectionSeqRef.current !== seq) return;
+      setSelection((prev) => {
+        if (!prev) return prev;
+        if (res.ok && res.translation) {
+          return { ...prev, translation: res.translation, translationState: 'done', translationError: undefined };
+        }
+        return { ...prev, translationState: 'error', translationError: res.error || 'AI 翻译失败' };
+      });
+    });
+  }, []);
 
   const cues = active?.cues ?? [];
   const curIdx = useMemo(() => findCueIndex(cues, ps.time), [cues, ps.time]);
@@ -432,7 +520,9 @@ export default function MediaPage() {
     setIsFullscreen(false);
     setOnlineDialog(null);
     setCalib(null);
-  }, [active]);
+    setSelected(null);
+    clearSelection();
+  }, [active, clearSelection]);
 
   cuesRef.current = cues;
   loopCueRef.current = loopCue && !shadowActive;
@@ -486,6 +576,7 @@ export default function MediaPage() {
     if (!active) return;
     player.resetTime();
     setSelected(null);
+    clearSelection();
     setLoopCue(false);
     timeRef.current = { t: 0, d: active.probe?.duration ?? active.duration ?? 0 };
   }, [active?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -685,6 +776,12 @@ export default function MediaPage() {
         }
         return;
       }
+      if (e.key === 'Escape' && !isFullscreenRef.current && (selected || selection)) {
+        e.preventDefault();
+        setSelected(null);
+        clearSelection();
+        return;
+      }
       if (e.key === 'Escape' && isFullscreenRef.current) {
         e.preventDefault();
         void toggleFullscreen();
@@ -704,6 +801,12 @@ export default function MediaPage() {
         player.setLoop(!player.state.loop);
       } else if (e.key === 'm' || e.key === 'M') {
         player.setMuted(!player.state.muted);
+      } else if ((e.key === '-' || e.key === '_') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        player.nudgeSubtitleSize(-SUBTITLE_SIZE_STEP);
+      } else if ((e.key === '+' || e.key === '=') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        player.nudgeSubtitleSize(SUBTITLE_SIZE_STEP);
       } else if (e.key === 'f' || e.key === 'F') {
         if (active?.kind !== 'audio' && videoRef.current) {
           e.preventDefault();
@@ -713,7 +816,7 @@ export default function MediaPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [active, subPick, extract, onlineDialog, aiDialog, calib, toggleFullscreen]);
+  }, [active, subPick, extract, onlineDialog, aiDialog, calib, toggleFullscreen, selected, selection, clearSelection]);
 
   /* 字幕侧栏跟随当前句 */
   useEffect(() => {
@@ -824,6 +927,7 @@ export default function MediaPage() {
     timeRef.current = { t: 0, d: dur ?? 0 };
     setActive(fresh);
     setSelected(null);
+    clearSelection();
     setSubPick(null);
     setExtract(null);
     setToast(null);
@@ -835,6 +939,7 @@ export default function MediaPage() {
     player.pause();
     setActive(null);
     setSelected(null);
+    clearSelection();
     setSubPick(null);
     setExtract(null);
     setShadowStep(null);
@@ -1426,6 +1531,9 @@ export default function MediaPage() {
 
   const onWord = useCallback(
     (word: string, _raw: string, cue: MediaCue) => {
+      // 点词暂停视频，方便看释义
+      player.pause();
+      clearSelection();
       if (!glossaryReady) {
         setToast('释义表还在加载，请稍候再点');
         return;
@@ -1433,7 +1541,55 @@ export default function MediaPage() {
       const entry = lookupArticleWord(word);
       setSelected({ word, entry, cue });
     },
-    [glossaryReady],
+    [glossaryReady, clearSelection],
+  );
+
+  /** 在字幕上划选单词/整句：暂停视频，显示释义或翻译 */
+  const handleSubtitleMouseUp = useCallback(
+    (cue: MediaCue, e: ReactMouseEvent<HTMLDivElement>) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('button')) return; // 字幕浮层里的小按钮不触发划选
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) return;
+      const text = sel.toString().replace(/\s+/g, ' ').trim();
+      if (!text) return;
+      const anchor = sel.anchorNode;
+      const focus = sel.focusNode;
+      if (!anchor || !focus || !e.currentTarget.contains(anchor) || !e.currentTarget.contains(focus)) return;
+      player.pause();
+      if (!glossaryReady) {
+        setToast('释义表还在加载，请稍候再点');
+        return;
+      }
+      const seen = new Set<string>();
+      const words: string[] = [];
+      const re = /[A-Za-z][A-Za-z'’-]*/g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(text)) && words.length < 12) {
+        const w = m[0].replace(/['’-]+$/, '');
+        const key = w.toLowerCase();
+        if (!w || seen.has(key)) continue;
+        seen.add(key);
+        words.push(w);
+      }
+      if (words.length === 1 && !/[\u4e00-\u9fff]/.test(text)) {
+        setSelection(null);
+        setSelected({ word: words[0], entry: lookupArticleWord(words[0]), cue });
+        return;
+      }
+      const entries = words.map((word) => ({ word, entry: lookupArticleWord(word) }));
+      setSelected(null);
+      setSelection({ text, cue, entries });
+      if (!cue.zh) {
+        const cfg = loadAiConfig();
+        if (!isAssistantConfigured(cfg)) {
+          setSelection((prev) => (prev ? { ...prev, translationState: 'need-config' } : prev));
+        } else {
+          requestSelectionTranslation(text);
+        }
+      }
+    },
+    [glossaryReady, requestSelectionTranslation],
   );
 
   const addCurrentWord = useCallback(async () => {
@@ -1564,6 +1720,161 @@ export default function MediaPage() {
     { value: 'audio', label: MEDIA_CATEGORY_LABELS.audio, count: categoryCounts.audio },
     { value: 'podcast', label: MEDIA_CATEGORY_LABELS.podcast, count: categoryCounts.podcast },
   ];
+
+  const lookupVisible = Boolean(selected || selection);
+
+  const renderLookupBody = () => {
+    if (selected) {
+      return (
+        <>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="text-lg font-semibold text-ink">{selected.word}</span>
+                {selected.entry?.p && <span className="tf-mono text-xs text-muted">{selected.entry.p}</span>}
+                <button
+                  type="button"
+                  onClick={() => speak(selected.word)}
+                  className="rounded p-1 text-muted hover:text-accent"
+                  title="朗读"
+                  aria-label="朗读单词"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M11 5 6 9H2v6h4l5 4z" />
+                    <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a9 9 0 0 1 0 14" />
+                  </svg>
+                </button>
+              </div>
+              {selected.entry ? (
+                <div className="mt-1 text-sm leading-relaxed text-ink">{selected.entry.t}</div>
+              ) : (
+                <div className="mt-1 text-sm text-muted">
+                  释义表里没有收录这个词。点「加入生词」会先以无释义形式记下，可稍后在词库页补全。
+                </div>
+              )}
+              <div className="mt-2 text-xs leading-relaxed text-muted">
+                <Tokenized text={selected.cue.text} onWord={(w, raw) => onWord(w, raw, selected.cue)} />
+                {selected.cue.zh && <div className="mt-0.5">{selected.cue.zh}</div>}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSelected(null);
+                clearSelection();
+              }}
+              className="shrink-0 rounded p-1 text-muted hover:text-ink"
+              aria-label="关闭释义卡"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void addCurrentWord()}
+              disabled={!selected.entry}
+              className="tf-btn tf-btn-primary px-3 py-1 text-xs"
+            >
+              + 加入看剧生词
+            </button>
+            <button
+              type="button"
+              onClick={() => void favoriteCue(selected.cue)}
+              className="tf-btn px-3 py-1 text-xs"
+            >
+              ☆ 收藏这句
+            </button>
+            <span className="text-[11px] text-muted">生词进「看剧生词」词库，收藏进「看剧收藏」文章</span>
+          </div>
+        </>
+      );
+    }
+    if (!selection) return null;
+    const sel = selection;
+    const norm = (v: string) => v.replace(/\s+/g, ' ').trim().toLowerCase();
+    const sameAsCue = norm(sel.text) === norm(sel.cue.text);
+    return (
+      <>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[11px] font-medium tracking-wide text-muted">划选</div>
+            <div className="mt-0.5 text-sm font-medium leading-relaxed text-ink">“{sel.text}”</div>
+            {!sameAsCue && (
+              <>
+                <div className="mt-2 text-[11px] text-muted">本句原文</div>
+                <div className="text-xs leading-relaxed text-muted">{sel.cue.text}</div>
+              </>
+            )}
+            <div className="mt-2 rounded-lg border border-line bg-surface2/60 px-2.5 py-2">
+              <div className="text-[11px] text-muted">{sel.cue.zh ? '本句译文' : 'AI 翻译'}</div>
+              {sel.cue.zh ? (
+                <div className="mt-0.5 text-sm leading-relaxed text-ink">{sel.cue.zh}</div>
+              ) : sel.translationState === 'loading' ? (
+                <div className="mt-0.5 text-xs text-muted">AI 翻译中…</div>
+              ) : sel.translationState === 'done' && sel.translation ? (
+                <div className="mt-0.5 text-sm leading-relaxed text-ink">{sel.translation}</div>
+              ) : sel.translationState === 'error' ? (
+                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-error">
+                  <span>{sel.translationError || 'AI 翻译失败'}</span>
+                  <button
+                    type="button"
+                    onClick={() => requestSelectionTranslation(sel.text)}
+                    className="tf-btn px-2 py-0.5 text-[11px]"
+                  >
+                    重试
+                  </button>
+                </div>
+              ) : sel.translationState === 'need-config' ? (
+                <div className="mt-0.5 text-[11px] leading-relaxed text-muted">
+                  这句没有中文译文；配置文本助手（DeepSeek 等）后可自动翻译。
+                  <button
+                    type="button"
+                    onClick={() => navigate('/settings', { state: { section: 'ai' } })}
+                    className="ml-1 text-accent hover:underline"
+                  >
+                    去设置
+                  </button>
+                </div>
+              ) : null}
+            </div>
+            {sel.entries.length > 0 && (
+              <div className="mt-2">
+                <div className="text-[11px] text-muted">单词释义</div>
+                <div className="mt-1 flex flex-col gap-1">
+                  {sel.entries.map(({ word, entry }) => (
+                    <div key={word} className="text-xs leading-snug">
+                      <span className="font-medium text-ink">{word}</span>
+                      {entry?.p && <span className="tf-mono ml-1 text-[10px] text-muted">{entry.p}</span>}
+                      <span className="ml-1 text-muted">{entry ? entry.t : '未收录'}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => clearSelection()}
+            className="shrink-0 rounded p-1 text-muted hover:text-ink"
+            aria-label="关闭翻译卡"
+          >
+            ✕
+          </button>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void favoriteCue(sel.cue)}
+            className="tf-btn px-3 py-1 text-xs"
+          >
+            ☆ 收藏这句
+          </button>
+          <span className="text-[11px] text-muted">选中字幕里的单词或整句会暂停视频并显示释义 / 翻译</span>
+        </div>
+      </>
+    );
+  };
 
   return (
     <div
@@ -1933,6 +2244,7 @@ export default function MediaPage() {
               ) : videoUrl ? (
                 <div
                   ref={stageRef}
+                  style={stageStyle}
                   className={
                     active.kind === 'audio'
                       ? 'relative'
@@ -1949,7 +2261,14 @@ export default function MediaPage() {
                   }
                   playsInline
                   preload="metadata"
-                  onClick={() => player.toggle()}
+                  onClick={() => {
+                    if (selected || selection) {
+                      setSelected(null);
+                      clearSelection();
+                      return;
+                    }
+                    player.toggle();
+                  }}
                   onLoadedMetadata={(e) => {
                     player.syncFromVideo();
                     const v = e.currentTarget;
@@ -2095,32 +2414,64 @@ export default function MediaPage() {
                     </button>
                   </div>
                 )}
-                {/* 视频内字幕浮层：画面上直接显示当前句，单词仍可点击查释义；全屏时同样可见 */}
+                {/* 视频内字幕浮层：画面上直接显示当前句，点词/划选查释义与翻译；全屏时同样可见 */}
                 {active.kind !== 'audio' && ps.subtitleOn && currentCue && (
                   <div
                     className="absolute inset-x-0 bottom-0 z-10 flex flex-col items-center gap-1 bg-gradient-to-t from-black/85 via-black/55 to-transparent px-3 pb-2.5 pt-10 text-center"
                     onClick={(e) => e.stopPropagation()}
+                    onMouseUp={(e) => handleSubtitleMouseUp(currentCue, e)}
                   >
                     {showEn && !shadowStep?.hideText && (
-                      <div className="max-w-[94%] text-base leading-snug text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] sm:text-lg md:text-xl">
-                        <Tokenized text={currentCue.text} onWord={(w, raw) => onWord(w, raw, currentCue)} />
+                      <div className="media-sub-en media-sub-tokens max-w-[94%] text-white">
+                        <Tokenized
+                          text={currentCue.text}
+                          selectable
+                          onWord={(w, raw) => onWord(w, raw, currentCue)}
+                        />
                       </div>
                     )}
                     {showZh && !shadowStep?.hideTranslation && currentCue.zh && (
-                      <div className="max-w-[94%] text-xs leading-snug text-white/85 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] sm:text-sm">
-                        {currentCue.zh}
-                      </div>
+                      <div className="media-sub-zh max-w-[94%] text-white/90">{currentCue.zh}</div>
                     )}
                     {shadowStep && (shadowStep.hideText || shadowStep.hideTranslation) && (
-                      <div className="rounded-md bg-accent/25 px-2 py-0.5 text-[11px] text-white">
+                      <div className="media-sub-meta rounded-md bg-accent/25 px-2 py-0.5 text-white">
                         影子跟读 · {shadowStep.name}：{shadowStep.hideText ? '字幕已遮挡' : '译文已遮挡'}，专心用耳朵听
                       </div>
                     )}
-                    <div className="flex w-full items-center justify-between gap-2 text-[10px] text-white/80">
+                    <div className="media-sub-meta flex w-full items-center justify-between gap-2 text-white/80">
                       <span className="tf-mono">
                         {formatCueTime(currentCue.start)} → {formatCueTime(currentCue.end)}
                       </span>
                       <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => player.nudgeSubtitleSize(-SUBTITLE_SIZE_STEP)}
+                          disabled={ps.subtitleSize <= SUBTITLE_SIZE_MIN}
+                          className="rounded px-1 py-0.5 hover:text-white disabled:opacity-40"
+                          aria-label="缩小字幕"
+                          title="缩小字幕（−）"
+                        >
+                          A−
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => player.setSubtitleSize(1)}
+                          className="tf-mono rounded px-1 py-0.5 hover:text-white"
+                          title="恢复默认字幕大小"
+                          aria-label="恢复默认字幕大小"
+                        >
+                          {Math.round(ps.subtitleSize * 100)}%
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => player.nudgeSubtitleSize(SUBTITLE_SIZE_STEP)}
+                          disabled={ps.subtitleSize >= SUBTITLE_SIZE_MAX}
+                          className="rounded px-1 py-0.5 hover:text-white disabled:opacity-40"
+                          aria-label="放大字幕"
+                          title="放大字幕（+）"
+                        >
+                          A+
+                        </button>
                         <button
                           type="button"
                           onClick={() => openCalib(curIdx)}
@@ -2140,6 +2491,12 @@ export default function MediaPage() {
                     </div>
                   </div>
                 )}
+                {/* 全屏时释义卡/划选翻译卡浮在画面内右侧（普通模式在舞台下方） */}
+                {isFullscreen && lookupVisible && (
+                  <div className="media-wordcard p-4" onClick={(e) => e.stopPropagation()}>
+                    {renderLookupBody()}
+                  </div>
+                )}
                 {isFullscreen && (
                   <>
                     <button
@@ -2153,7 +2510,7 @@ export default function MediaPage() {
                       退出全屏 (Esc)
                     </button>
                     <div className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full bg-black/45 px-3 py-1 text-[10px] text-white/70">
-                      空格 播放/暂停 · ←/→ 5 秒 · F 退出全屏
+                      空格 播放/暂停 · ←/→ 5 秒 · F 退出全屏 · − / + 字幕大小
                     </div>
                   </>
                 )}
@@ -2166,7 +2523,12 @@ export default function MediaPage() {
 
               {/* 当前台词大字幕（视频在播时由画面内浮层承担；这里兜底纯音频 / 无视频 / 无字幕提示） */}
               {ps.subtitleOn && (!showOverlay || active.cues.length === 0) && (
-                <div className="mt-2 min-h-[76px] rounded-xl border border-line bg-surface px-4 py-3">
+                <div
+                  className="mt-2 min-h-[76px] rounded-xl border border-line bg-surface px-4 py-3"
+                  onMouseUp={(e) => {
+                    if (currentCue) handleSubtitleMouseUp(currentCue, e);
+                  }}
+                >
                   {active.cues.length === 0 ? (
                     <div className="flex flex-wrap items-center justify-between gap-2 py-1">
                       <div className="text-xs text-muted">
@@ -2214,15 +2576,24 @@ export default function MediaPage() {
                   ) : currentCue ? (
                     <>
                       {showEn && !shadowStep?.hideText && (
-                        <div className="text-lg leading-relaxed text-ink">
+                        <div
+                          className="leading-relaxed text-ink"
+                          style={{ fontSize: `${Math.round(18 * ps.subtitleSize)}px` }}
+                        >
                           <Tokenized
                             text={currentCue.text}
+                            selectable
                             onWord={(w, raw) => onWord(w, raw, currentCue)}
                           />
                         </div>
                       )}
                       {showZh && !shadowStep?.hideTranslation && currentCue.zh && (
-                        <div className="mt-1 text-sm leading-relaxed text-muted">{currentCue.zh}</div>
+                        <div
+                          className="mt-1 leading-relaxed text-muted"
+                          style={{ fontSize: `${Math.round(13 * ps.subtitleSize)}px` }}
+                        >
+                          {currentCue.zh}
+                        </div>
                       )}
                       {shadowStep && (shadowStep.hideText || shadowStep.hideTranslation) && (
                         <div className="mt-1 rounded-md bg-accent/10 px-2 py-1 text-[11px] text-accent">
@@ -2382,6 +2753,37 @@ export default function MediaPage() {
                     { value: 'zh', label: '中' },
                   ]}
                 />
+                <div className="flex items-center gap-0.5" role="group" aria-label="字幕大小">
+                  <button
+                    type="button"
+                    onClick={() => player.nudgeSubtitleSize(-SUBTITLE_SIZE_STEP)}
+                    disabled={!ps.subtitleOn || ps.subtitleSize <= SUBTITLE_SIZE_MIN}
+                    className="tf-btn px-1.5 py-1 text-xs disabled:opacity-40"
+                    aria-label="缩小字幕"
+                    title="缩小字幕（−）"
+                  >
+                    A−
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => player.setSubtitleSize(1)}
+                    className="tf-btn tf-mono min-w-[46px] px-1.5 py-1 text-xs"
+                    title="恢复默认字幕大小"
+                    aria-label="恢复默认字幕大小"
+                  >
+                    {Math.round(ps.subtitleSize * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => player.nudgeSubtitleSize(SUBTITLE_SIZE_STEP)}
+                    disabled={!ps.subtitleOn || ps.subtitleSize >= SUBTITLE_SIZE_MAX}
+                    className="tf-btn px-1.5 py-1 text-xs disabled:opacity-40"
+                    aria-label="放大字幕"
+                    title="放大字幕（+）"
+                  >
+                    A+
+                  </button>
+                </div>
                 {active.kind !== 'audio' && videoUrl && (
                   <button
                     type="button"
@@ -2515,78 +2917,15 @@ export default function MediaPage() {
                 onToast={(m) => setToast(m)}
               />
 
-              {/* 点词卡 */}
-              {selected && (
+              {/* 点词卡 / 划选翻译卡（普通模式显示在舞台下方；全屏时浮在画面内右侧） */}
+              {!isFullscreen && lookupVisible && (
                 <div className="mt-3 rounded-xl border border-line bg-surface p-4 shadow-sm">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-baseline gap-2">
-                        <span className="text-lg font-semibold text-ink">{selected.word}</span>
-                        {selected.entry?.p && (
-                          <span className="tf-mono text-xs text-muted">{selected.entry.p}</span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => speak(selected.word)}
-                          className="rounded p-1 text-muted hover:text-accent"
-                          title="朗读"
-                          aria-label="朗读单词"
-                        >
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M11 5 6 9H2v6h4l5 4z" />
-                            <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a9 9 0 0 1 0 14" />
-                          </svg>
-                        </button>
-                      </div>
-                      {selected.entry ? (
-                        <div className="mt-1 text-sm leading-relaxed text-ink">{selected.entry.t}</div>
-                      ) : (
-                        <div className="mt-1 text-sm text-muted">
-                          释义表里没有收录这个词。点「加入生词」会先以无释义形式记下，可稍后在词库页补全。
-                        </div>
-                      )}
-                      <div className="mt-2 text-xs leading-relaxed text-muted">
-                        <Tokenized
-                          text={selected.cue.text}
-                          onWord={(w, raw) => onWord(w, raw, selected.cue)}
-                        />
-                        {selected.cue.zh && <div className="mt-0.5">{selected.cue.zh}</div>}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSelected(null)}
-                      className="shrink-0 rounded p-1 text-muted hover:text-ink"
-                      aria-label="关闭释义卡"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void addCurrentWord()}
-                      disabled={!selected.entry}
-                      className="tf-btn tf-btn-primary px-3 py-1 text-xs"
-                    >
-                      + 加入看剧生词
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void favoriteCue(selected.cue)}
-                      className="tf-btn px-3 py-1 text-xs"
-                    >
-                      ☆ 收藏这句
-                    </button>
-                    <span className="text-[11px] text-muted">
-                      生词进「看剧生词」词库，收藏进「看剧收藏」文章
-                    </span>
-                  </div>
+                  {renderLookupBody()}
                 </div>
               )}
 
               <div className="mt-3 text-[11px] text-muted">
-                快捷键：空格 播放/暂停 · ←/→ 5 秒 · Shift+←/→ 1 秒 · L 循环 · M 静音 · F 全屏 · 点字幕时间可跳到该句
+                快捷键：空格 播放/暂停 · ←/→ 5 秒 · Shift+←/→ 1 秒 · L 循环 · M 静音 · F 全屏 · − / + 字幕大小 · 点词/划选会自动暂停 · 点字幕时间可跳到该句
                 {desktop ? ' · 退出/切到后台/暂停时会自动保存看到哪儿' : ''}
               </div>
             </div>

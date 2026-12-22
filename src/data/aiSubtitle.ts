@@ -9,6 +9,8 @@ import type { MediaItem, MediaCue } from '@/types';
 import {
   aiSubtitleName,
   describeHttpError,
+  isAssistantConfigured,
+  loadAiConfig,
   parseTranscriptionResult,
   type AiConfig,
   type AiRoute,
@@ -373,4 +375,40 @@ export async function applyAiOutcome(item: MediaItem, outcome: AiTranscribeOutco
   if (!Object.keys(patch).length) return item;
   await patchMediaItem(item.id, patch);
   return { ...item, ...patch };
+}
+
+
+/**
+ * 用文本助手（DeepSeek 等聊天模型）把一段英语翻译成中文。
+ * 用于看剧划选整句且该句没有自带中文译文时。
+ */
+export async function translateWithAssistant(text: string): Promise<{
+  ok: boolean;
+  translation?: string;
+  error?: string;
+  needConfig?: boolean;
+}> {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return { ok: false, error: '没有可翻译的文本' };
+  const cfg = loadAiConfig();
+  if (!isAssistantConfigured(cfg)) return { ok: false, needConfig: true };
+  const res = await askAssistant({
+    baseUrl: cfg.assistant.baseUrl,
+    apiKey: cfg.assistant.apiKey,
+    model: cfg.assistant.model,
+    messages: [
+      {
+        role: 'system',
+        content: '你是英语学习助手。把用户给出的英语句子翻译成自然、准确的中文。只输出中文译文，不要解释、不要引号。',
+      },
+      { role: 'user', content: clean },
+    ],
+    maxTokens: 512,
+    temperature: 0.2,
+    timeoutMs: 30000,
+  });
+  if (!res.ok) return { ok: false, error: res.error || 'AI 翻译失败' };
+  const translation = (res.content || '').trim().replace(/^["“]|["”]$/g, '');
+  if (!translation) return { ok: false, error: 'AI 翻译返回为空' };
+  return { ok: true, translation };
 }
