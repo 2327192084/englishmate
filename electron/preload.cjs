@@ -56,6 +56,47 @@ contextBridge.exposeInMainWorld('englishmate', {
   },
 
   /**
+   * AI 字幕生成：云端转写 / 本机 Whisper 一键安装。
+   * 网络请求与 ffmpeg / whisper-cli 都在主进程执行；这里只收发参数与进度事件。
+   */
+  ai: {
+    /** 查询本机 Whisper 是否已安装及模型清单；返回 { ok, installed, engine, model, models, dir } */
+    localStatus: () => ipcRenderer.invoke('englishmate:ai-local-status'),
+    /**
+     * 一键安装/补齐本机 Whisper（引擎 + 模型）。
+     * payload: { requestId, model: 'tiny.en'|'base.en'|'small.en' }
+     * 返回 { ok:true, status } 或 { ok:false, error, aborted? }
+     */
+    installLocal: (payload) => ipcRenderer.invoke('englishmate:ai-install-local', payload),
+    /**
+     * 转写。
+     * payload: {
+     *   requestId, route: 'cloud'|'local',
+     *   source: { filePath } | { url }, language?: 'en',
+     *   cloud?: { baseUrl, apiKey, model },
+     *   duration?: number
+     * }
+     * 返回 { ok:true, data, model, route } 或 { ok:false, error } / { ok:false, status, detail } / { ok:false, aborted:true }
+     */
+    transcribe: (payload) => ipcRenderer.invoke('englishmate:ai-transcribe', payload),
+    /** 取消安装或转写；返回 { ok } */
+    cancel: (requestId) => ipcRenderer.invoke('englishmate:ai-cancel', requestId),
+    /**
+     * 订阅进度事件：{ requestId, stage, percent?, loaded?, total?, message? }
+     * 返回取消订阅函数。
+     */
+    onProgress: (callback) => {
+      const listener = (_event, payload) => {
+        try { callback(payload); } catch { /* ignore */ }
+      };
+      ipcRenderer.on('englishmate:ai-progress', listener);
+      return () => {
+        try { ipcRenderer.removeListener('englishmate:ai-progress', listener); } catch { /* ignore */ }
+      };
+    },
+  },
+
+  /**
    * 看剧学习：本地视频/字幕白名单。
    *
    * 渲染进程拿不到 fs，选文件必须走系统对话框（主进程弹），拿回的 `<video src>`

@@ -70,6 +70,7 @@ import RssPanel from '@/components/RssPanel';
 import ShadowingPanel from '@/components/ShadowingPanel';
 import ClipRecorder from '@/components/ClipRecorder';
 import OnlineSubtitleDialog from '@/components/OnlineSubtitleDialog';
+import AiSubtitleDialog from '@/components/AiSubtitleDialog';
 import type { OnlineSubtitleCandidate } from '@/data/onlineSubtitle';
 import { cuesToSrt } from '@/lib/transcript';
 
@@ -311,6 +312,7 @@ export default function MediaPage() {
 
   /* 在线获取字幕弹窗 / 字幕时间校准 / 全屏播放 */
   const [onlineDialog, setOnlineDialog] = useState<{ url?: string } | null>(null);
+  const [aiDialog, setAiDialog] = useState(false);
   const [calib, setCalib] = useState<{ index: number; start: string; end: string; error?: string } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const isFullscreenRef = useRef(false);
@@ -649,7 +651,7 @@ export default function MediaPage() {
 
   /* 键盘快捷键：空格 / ←→ / L / M（弹窗打开时不响应） */
   useEffect(() => {
-    if (!active || subPick || extract) return;
+    if (!active || subPick || extract || aiDialog) return;
     const onKey = (e: KeyboardEvent) => {
       if (onlineDialog) return; // 弹窗自己处理 Esc
       const target = e.target as HTMLElement | null;
@@ -694,7 +696,7 @@ export default function MediaPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [active, subPick, extract, onlineDialog, calib, toggleFullscreen]);
+  }, [active, subPick, extract, onlineDialog, aiDialog, calib, toggleFullscreen]);
 
   /* 字幕侧栏跟随当前句 */
   useEffect(() => {
@@ -1458,6 +1460,20 @@ export default function MediaPage() {
     [refreshList],
   );
 
+  const handleAiImported = useCallback(
+    async (updated: MediaItem) => {
+      setActive((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev));
+      setAiDialog(false);
+      setSelected(null);
+      setCalib(null);
+      await refreshList();
+      setToast(
+        `AI 已生成 ${updated.cues.length} 句字幕，可在字幕列表点「✎ 校准」逐句微调时间，或导出 .srt 继续校对`,
+      );
+    },
+    [refreshList],
+  );
+
   const openCalib = useCallback(
     (index: number) => {
       const cue = cuesRef.current[index];
@@ -1740,6 +1756,14 @@ export default function MediaPage() {
               </button>
               {desktop && (
                 <>
+                  <button
+                    type="button"
+                    onClick={() => setAiDialog(true)}
+                    className="tf-btn px-2 py-1 text-[11px]"
+                    title="用 AI 听写音频生成带时间戳的字幕（云端 API 或本机 Whisper，无需自己找文字稿）"
+                  >
+                    AI 生成字幕
+                  </button>
                   <button
                     type="button"
                     onClick={() => void openExtractDialog()}
@@ -2071,13 +2095,23 @@ export default function MediaPage() {
                   {active.cues.length === 0 ? (
                     <div className="flex flex-wrap items-center justify-between gap-2 py-1">
                       <div className="text-xs text-muted">
-                        这一集还没有字幕：可以在线获取文字稿 / 字幕、提取内嵌字幕、添加字幕文件，或把字幕文件拖进来。
+                        这一集还没有字幕：可以让 AI 听写生成、在线获取文字稿 / 字幕、提取内嵌字幕、添加字幕文件，或把字幕文件拖进来。
                       </div>
                       <div className="flex flex-wrap gap-2">
+                        {desktop && (
+                          <button
+                            type="button"
+                            onClick={() => setAiDialog(true)}
+                            className="tf-btn tf-btn-primary px-2 py-1 text-[11px]"
+                            title="不用自己找文字稿：AI 直接听写音频，生成带时间戳的字幕"
+                          >
+                            AI 生成字幕
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setOnlineDialog({})}
-                          className="tf-btn tf-btn-primary px-2 py-1 text-[11px]"
+                          className={`tf-btn px-2 py-1 text-[11px] ${desktop ? '' : 'tf-btn-primary'}`}
                         >
                           在线获取文字稿 / 字幕
                         </button>
@@ -2547,16 +2581,28 @@ export default function MediaPage() {
                 {cues.length === 0 && (
                   <div className="flex flex-col items-center gap-2 px-3 py-6 text-center text-xs leading-relaxed text-muted">
                     <div>
-                      暂无字幕。可以先用在线文字稿 / 字幕，也可以
+                      暂无字幕。可以让 AI 直接听写生成带时间戳的字幕，也可以在线找文字稿、
                       {desktop ? '提取内嵌字幕、' : ''}添加字幕文件，或把字幕文件拖到本页。
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setOnlineDialog({})}
-                      className="tf-btn tf-btn-primary px-2.5 py-1 text-[11px]"
-                    >
-                      在线获取文字稿 / 字幕
-                    </button>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {desktop && (
+                        <button
+                          type="button"
+                          onClick={() => setAiDialog(true)}
+                          className="tf-btn tf-btn-primary px-2.5 py-1 text-[11px]"
+                          title="不用自己找文字稿：AI 直接听写音频，生成带时间戳的字幕"
+                        >
+                          AI 生成字幕
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setOnlineDialog({})}
+                        className={`tf-btn px-2.5 py-1 text-[11px] ${desktop ? '' : 'tf-btn-primary'}`}
+                      >
+                        在线获取文字稿 / 字幕
+                      </button>
+                    </div>
                   </div>
                 )}
                 {(showAllCues
@@ -2794,6 +2840,20 @@ export default function MediaPage() {
             if (desktop) void changeExternalSubtitle();
             else subtitleInputRef.current?.click();
           }}
+          onAiGenerate={() => {
+            setOnlineDialog(null);
+            setAiDialog(true);
+          }}
+          onToast={(m) => setToast(m)}
+        />
+      )}
+
+      {/* ── 弹窗：AI 生成字幕 ── */}
+      {aiDialog && active && (
+        <AiSubtitleDialog
+          item={active}
+          onClose={() => setAiDialog(false)}
+          onImported={(updated) => void handleAiImported(updated)}
           onToast={(m) => setToast(m)}
         />
       )}

@@ -93,9 +93,14 @@ async function main() {
   const audioUrl = `http://127.0.0.1:${fixturePort}/ep1.mp3`;
   const transcriptUrl = `http://127.0.0.1:${fixturePort}/transcript.txt`;
 
+  // 用独立的数据目录验证：不和用户正在运行的正式应用抢单实例锁，也不动用户的真实数据
+  const verifyUserData = path.join(__dirname, '..', '.tmp', 'verify-userdata');
+  fs.rmSync(verifyUserData, { recursive: true, force: true });
+
   const app = await _electron.launch({
     executablePath: EXE,
     args: ['--no-sandbox'],
+    env: { ...process.env, ENGLISHMATE_USER_DATA: verifyUserData },
     timeout: 60000,
   });
 
@@ -375,6 +380,34 @@ async function main() {
       if (!r.on?.ok || !r.stateOn?.fullscreen) throw new Error('进入全屏失败: ' + JSON.stringify(r));
       if (!r.off?.ok || r.stateOff?.fullscreen) throw new Error('退出全屏失败: ' + JSON.stringify(r));
       return { fullscreen: Boolean(r.stateOn.fullscreen), restored: !r.stateOff.fullscreen };
+    });
+
+    await check('AI 字幕桥（ai.localStatus / ai.transcribe 错误路径 / ai.cancel）', async () => {
+      const r = await win.evaluate(async () => {
+        const ai = window.englishmate && window.englishmate.ai;
+        if (!ai) return { error: '缺 ai 桥' };
+        const keys = Object.keys(ai);
+        const st = await ai.localStatus();
+        const bad = await ai.transcribe({ route: 'nope', requestId: 'verify-bad' });
+        const cancel = await ai.cancel('verify-not-running');
+        return { keys, st, bad, cancel };
+      });
+      if (r.error) throw new Error(r.error);
+      for (const k of ['localStatus', 'installLocal', 'transcribe', 'cancel', 'onProgress']) {
+        if (!r.keys.includes(k)) throw new Error('ai 桥缺方法 ' + k);
+      }
+      if (!r.st || typeof r.st.installed !== 'boolean' || typeof r.st.engine !== 'boolean' || !r.st.models) {
+        throw new Error('localStatus 结构异常: ' + JSON.stringify(r.st));
+      }
+      if (!r.bad || r.bad.ok !== false || !r.bad.error) throw new Error('非法 route 应返回错误: ' + JSON.stringify(r.bad));
+      if (!r.cancel || typeof r.cancel.ok !== 'boolean') throw new Error('cancel 返回异常: ' + JSON.stringify(r.cancel));
+      return {
+        keys: r.keys,
+        installed: Boolean(r.st.installed),
+        engine: Boolean(r.st.engine),
+        models: Object.keys(r.st.models || {}),
+        badRejected: true,
+      };
     });
 
     await check('首屏 + 刷新全程无控制台错误', async () => {

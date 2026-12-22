@@ -16,12 +16,14 @@
  *  - 外域链接走系统浏览器，窗口内禁止导航
  *  - 权限申请一律拒绝
  */
-const { app, BrowserWindow, protocol, shell, ipcMain, Menu, dialog } = require('electron');
+const { app, BrowserWindow, protocol, shell, ipcMain, Menu, dialog, net } = require('electron');
 const { spawn } = require('node:child_process');
 const { Readable } = require('node:stream');
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
 const mediaTools = require('./media-tools.cjs');
+const aiTools = require('./ai-tools.cjs');
 
 const isDev = !app.isPackaged && process.env.NODE_ENV !== 'production';
 const DEV_URL = process.env.VITE_DEV_SERVER_URL || 'http://127.0.0.1:5173';
@@ -75,6 +77,10 @@ protocol.registerSchemesAsPrivileged([
  */
 function resolveUserDataDir() {
   const candidates = [];
+  // 0) 显式指定（自动验证脚本用：避免与正在运行的正式应用抢单实例锁 / 污染用户数据）
+  if (process.env.ENGLISHMATE_USER_DATA) {
+    candidates.push(path.resolve(process.env.ENGLISHMATE_USER_DATA));
+  }
   // 1) %LOCALAPPDATA%\EnglishMate —— 本机已验证可写（openLearner 就装在这里）
   if (process.env.LOCALAPPDATA) {
     candidates.push(path.join(process.env.LOCALAPPDATA, 'EnglishMate'));
@@ -604,6 +610,139 @@ ipcMain.handle('englishmate:version', () => {
     return { app: pkg.version, electron: process.versions.electron, origin: APP_ORIGIN };
   } catch {
     return { app: '0.1.0', electron: process.versions.electron, origin: APP_ORIGIN };
+  }
+});
+
+/* ── AI 字幕生成（云端转写 / 本机 Whisper 一键安装） ─────────────────── */
+
+function aiWhisperDir() {
+  return path.join(userDataDir || app.getPath('userData'), 'whisper');
+}
+
+/** 下载走 Chromium 网络栈（系统代理 / 证书都自动生效），并统一带 UA */
+function aiFetch(url, init) {
+  return net.fetch(url, init);
+}
+
+/** 进行中的 AI 任务：requestId → AbortController（安装与转写共用，取消按 id 找） */
+const aiTasks = new Map();
+
+function aiEmit(requestId, ev) {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('englishmate:ai-progress', { requestId, ...ev });
+    }
+  } catch {
+    /* 窗口已关闭，忽略 */
+  }
+}
+
+ipcMain.handle('englishmate:ai-local-status', async () => {
+  try {
+    return await aiTools.whisperStatus(aiWhisperDir());
+  } catch (err) {
+    return { ok: false, installed: false, error: err?.message || '读取本机 Whisper 状态失败' };
+  }
+});
+
+ipcMain.handle('englishmate:ai-install-local', async (_e, payload) => {
+  const requestId = String(payload?.requestId || '');
+  const model = payload?.model && aiTools.WHISPER_MODELS[payload.model] ? payload.model : null;
+  if (!requestId) return { ok: false, error: '缺少请求标识' };
+  if (!model) return { ok: false, error: '不支持的 Whisper 模型' };
+  if (aiTasks.has(requestId)) return { ok: false, error: '该任务已在运行' };
+  const controller = new AbortController();
+  aiTasks.set(requestId, controller);
+  try {
+    const status = await aiTools.installWhisper({
+      fetchImpl: aiFetch,
+      dir: aiWhisperDir(),
+      model,
+      signal: controller.signal,
+      onProgress: (ev) => aiEmit(requestId, ev),
+    });
+    return { ok: true, status };
+  } catch (err) {
+    if (err?.name === 'AbortError' || err?.code === 'ABORTED') {
+      return { ok: false, aborted: true, error: '已取消安装' };
+    }
+    return { ok: false, error: err?.message || '安装本机 Whisper 失败' };
+  } finally {
+    aiTasks.delete(requestId);
+  }
+});
+
+ipcMain.handle('englishmate:ai-cancel', (_e, requestId) => {
+  const controller = aiTasks.get(String(requestId || ''));
+  if (controller) controller.abort();
+  return { ok: Boolean(controller) };
+});
+
+ipcMain.handle('englishmate:ai-transcribe', async (_e, payload) => {
+  const requestId = String(payload?.requestId || '');
+  const route = payload?.route === 'local' ? 'local' : 'cloud';
+  if (!requestId) return { ok: false, error: '缺少请求标识' };
+  if (aiTasks.has(requestId)) return { ok: false, error: '该任务已在运行' };
+  const ff = getMediaFfmpeg();
+  if (!ff) return { ok: false, error: FFMPEG_MISSING_ERROR };
+  const controller = new AbortController();
+  aiTasks.set(requestId, controller);
+  let work = null;
+  let input = null;
+  try {
+    work = fs.mkdtempSync(path.join(os.tmpdir(), 'englishmate-ai-'));
+    input = await aiTools.resolveInput(aiFetch, payload?.source, work, {
+      signal: controller.signal,
+      onProgress: (ev) => aiEmit(requestId, ev),
+    });
+    const language =
+      typeof payload?.language === 'string' && /^[a-z]{2}$/i.test(payload.language)
+        ? payload.language.toLowerCase()
+        : '';
+    if (route === 'local') {
+      const out = await aiTools.transcribeLocal({
+        ffmpeg: ff.ffmpeg,
+        dir: aiWhisperDir(),
+        inputPath: input.path,
+        language,
+        signal: controller.signal,
+        onProgress: (ev) => aiEmit(requestId, ev),
+      });
+      return { ...out, requestId };
+    }
+    const out = await aiTools.transcribeCloud({
+      ffmpeg: ff.ffmpeg,
+      inputPath: input.path,
+      baseUrl: payload?.cloud?.baseUrl,
+      apiKey: payload?.cloud?.apiKey,
+      model: payload?.cloud?.model,
+      language,
+      duration: Number(payload?.duration) || 0,
+      signal: controller.signal,
+      fetchImpl: aiFetch,
+      onProgress: (ev) => aiEmit(requestId, ev),
+    });
+    return { ...out, requestId };
+  } catch (err) {
+    if (err?.name === 'AbortError' || err?.code === 'ABORTED' || controller.signal.aborted) {
+      return { ok: false, aborted: true, error: '已取消转写' };
+    }
+    if (err && typeof err.httpStatus === 'number') {
+      return { ok: false, status: err.httpStatus, detail: err.detail || '', requestId };
+    }
+    return { ok: false, error: err?.message || '转写失败', requestId };
+  } finally {
+    aiTasks.delete(requestId);
+    try {
+      if (input) await input.cleanup();
+    } catch {
+      /* ignore */
+    }
+    try {
+      if (work) fs.rmSync(work, { recursive: true, force: true });
+    } catch {
+      /* 临时目录清不掉不影响结果 */
+    }
   }
 });
 
@@ -1303,6 +1442,18 @@ app.on('will-quit', () => {
       ttsProc.stdin.write('__QUIT__\n');
       ttsProc.kill();
     }
+  } catch {
+    /* 退出阶段不折腾 */
+  }
+  try {
+    for (const controller of aiTasks.values()) {
+      try {
+        controller.abort();
+      } catch {
+        /* ignore */
+      }
+    }
+    aiTasks.clear();
   } catch {
     /* 退出阶段不折腾 */
   }

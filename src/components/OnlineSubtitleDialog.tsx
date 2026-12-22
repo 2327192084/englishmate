@@ -29,6 +29,8 @@ export interface OnlineSubtitleDialogProps {
   onImported: (item: MediaItem, candidate: OnlineSubtitleCandidate) => void;
   /** 选用本地字幕文件（复用父级文件选择器） */
   onPickSubtitleFile?: () => void;
+  /** 找不到文字稿时直接用 AI 听写生成（桌面端） */
+  onAiGenerate?: () => void;
   onToast?: (msg: string) => void;
 }
 
@@ -67,6 +69,7 @@ export default function OnlineSubtitleDialog({
   onClose,
   onImported,
   onPickSubtitleFile,
+  onAiGenerate,
   onToast,
 }: OnlineSubtitleDialogProps) {
   const defaultUrl = (initialUrl ?? item.pageUrl ?? '').trim();
@@ -300,6 +303,16 @@ export default function OnlineSubtitleDialog({
                     上传字幕文件
                   </button>
                 )}
+                {desktop && onAiGenerate && (
+                  <button
+                    type="button"
+                    onClick={onAiGenerate}
+                    className="tf-btn px-3 py-1.5 text-xs"
+                    title="没有现成文字稿时，用 AI 听写音频生成带时间戳的字幕（云端 API 或本机 Whisper）"
+                  >
+                    AI 听写生成字幕
+                  </button>
+                )}
                 {desktop && (
                   <button type="button" onClick={handleFind} className="tf-btn px-3 py-1.5 text-xs">
                     重新查找
@@ -422,6 +435,16 @@ export default function OnlineSubtitleDialog({
                   上传字幕文件
                 </button>
               )}
+              {desktop && onAiGenerate && (
+                <button
+                  type="button"
+                  onClick={onAiGenerate}
+                  className="tf-btn px-2.5 py-1 text-[11px]"
+                  title="用 AI 听写音频生成带时间戳的字幕（云端 API 或本机 Whisper）"
+                >
+                  AI 听写生成字幕
+                </button>
+              )}
               {openRef && (
                 <a
                   href={openRef}
@@ -438,10 +461,27 @@ export default function OnlineSubtitleDialog({
         </div>
 
         {/* 底部 */}
-        <div className="flex items-center justify-end gap-2 border-t border-line px-4 py-2.5">
-          <button type="button" onClick={onClose} disabled={importing} className="tf-btn px-3 py-1.5 text-xs">
-            关闭
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5">
+          <div className="text-[11px] leading-relaxed text-muted">
+            {desktop && onAiGenerate
+              ? '没有现成文字稿？让 AI 听写音频直接生成带时间戳的字幕。'
+              : '网页文字稿没有逐句时间轴时按词数估算，导入后可逐句校准。'}
+          </div>
+          <div className="flex items-center gap-2">
+            {desktop && onAiGenerate && (
+              <button
+                type="button"
+                onClick={onAiGenerate}
+                className="tf-btn tf-btn-primary px-3 py-1.5 text-xs"
+                title="用 AI 听写音频生成带时间戳的字幕（云端 API 或本机 Whisper）"
+              >
+                AI 听写生成字幕
+              </button>
+            )}
+            <button type="button" onClick={onClose} disabled={importing} className="tf-btn px-3 py-1.5 text-xs">
+              关闭
+            </button>
+          </div>
         </div>
       </div>
     </div>
